@@ -1,80 +1,92 @@
-name: Build Android APK
+
+name: Build PortalPad Ultra APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
+      # 1. Download repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Install Java
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '21'
-          distribution: 'temurin'
 
-      - name: Install Android 36.1 SDK, NDK, and CMake
+      # 3. Configure Android SDK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      # 4. Install required Android SDK components
+      - name: Install Android SDK, NDK and CMake
         run: |
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | sdkmanager --licenses || true
 
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$(command -v sdkmanager || true)"
-          fi
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Error: sdkmanager not found under $SDK_ROOT/cmdline-tools" >&2
-            exit 1
-          fi
-
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-
-          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+          sdkmanager \
             "platform-tools" \
             "platforms;android-36.1" \
             "build-tools;36.0.0" \
             "cmake;3.22.1" \
             "ndk;28.2.13676358"
 
-      - name: Prepare debug keystore and env
-        run: |
-          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          fi
-          if [ -f .env.example ] && [ ! -f .env ]; then
-            cp .env.example .env
-          fi
-
-      - name: Setup Gradle
+      # 5. Install Gradle 9.3.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      - name: Deduplicate launcher mipmaps
+      # 6. Prepare signing key and environment
+      - name: Prepare build environment
         run: |
-          for png in app/src/main/res/mipmap-*/ic_launcher*.png; do
-            [ -f "$png" ] || continue
-            webp="${png%.png}.webp"
-            if [ -f "$webp" ]; then
-              rm -f "$webp"
-            fi
-          done
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --console=plain --stacktrace
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair \
+              -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
+          if [ -f .env.example ] && [ ! -f .env ]; then
+            cp .env.example .env
+          fi
+
+      # 7. Build APK
+      - name: Build PortalPad Ultra Debug APK
+        run: |
+          gradle :app:assembleDebug \
+            --no-daemon \
+            --console=plain \
+            --stacktrace
+
+      # 8. Upload APK
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
+          name: PortalPad-Ultra-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
