@@ -29,8 +29,10 @@ jobs:
           java-version: '21'
 
       # 3. Configure Android SDK
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+            - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       # 4. Install required Android SDK components
       - name: Install Android SDK, NDK and CMake
