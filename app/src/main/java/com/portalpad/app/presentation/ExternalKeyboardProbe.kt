@@ -383,7 +383,7 @@ object ExternalKeyboardProbe : LifecycleOwner, SavedStateRegistryOwner, ViewMode
         injector.kbSeekFfRect = toDisplay(ffSeekLocal)
     }
     private var windowManager: WindowManager? = null
-    private var isShowing = false
+    @Volatile private var isShowing = false
     private var stateAttached = false
 
     /** Our own copy of the field's text. ACTION_SET_TEXT replaces the whole value

@@ -126,4 +126,74 @@ class VoiceKeyboardTest {
             ),
         )
     }
+
+    @Test
+    fun backConsumesAndDismissesVoiceKeyboardThenAllowsNextBack() {
+        var voiceVisible = true
+        var onDisplayVisible = false
+        var voiceDismissCount = 0
+        var onDisplayDismissCount = 0
+
+        val firstConsumed = com.portalpad.app.presentation.DisplayKeyboardBackHandler
+            .consumeBackIfKeyboardOpen(
+                isVoiceVisible = { voiceVisible },
+                dismissVoice = {
+                    voiceVisible = false
+                    voiceDismissCount++
+                },
+                isOnDisplayVisible = { onDisplayVisible },
+                dismissOnDisplay = {
+                    onDisplayVisible = false
+                    onDisplayDismissCount++
+                },
+                postToMain = { it() },
+            )
+        assertTrue(firstConsumed)
+        assertFalse(voiceVisible)
+        assertEquals(1, voiceDismissCount)
+        assertEquals(0, onDisplayDismissCount)
+
+        val secondConsumed = com.portalpad.app.presentation.DisplayKeyboardBackHandler
+            .consumeBackIfKeyboardOpen(
+                isVoiceVisible = { voiceVisible },
+                dismissVoice = { voiceDismissCount++ },
+                isOnDisplayVisible = { onDisplayVisible },
+                dismissOnDisplay = { onDisplayDismissCount++ },
+                postToMain = { it() },
+            )
+        assertFalse(secondConsumed)
+        assertEquals(1, voiceDismissCount)
+    }
+
+    @Test
+    fun backConsumesAndDismissesOnDisplayKeyboardAndPassesThroughWhenBothClosed() {
+        var voiceVisible = false
+        var onDisplayVisible = true
+        var onDisplayDismissCount = 0
+
+        val consumed = com.portalpad.app.presentation.DisplayKeyboardBackHandler
+            .consumeBackIfKeyboardOpen(
+                isVoiceVisible = { voiceVisible },
+                dismissVoice = {},
+                isOnDisplayVisible = { onDisplayVisible },
+                dismissOnDisplay = {
+                    onDisplayVisible = false
+                    onDisplayDismissCount++
+                },
+                postToMain = { it() },
+            )
+        assertTrue(consumed)
+        assertFalse(onDisplayVisible)
+        assertEquals(1, onDisplayDismissCount)
+
+        val afterClose = com.portalpad.app.presentation.DisplayKeyboardBackHandler
+            .consumeBackIfKeyboardOpen(
+                isVoiceVisible = { voiceVisible },
+                dismissVoice = {},
+                isOnDisplayVisible = { onDisplayVisible },
+                dismissOnDisplay = { onDisplayDismissCount++ },
+                postToMain = { it() },
+            )
+        assertFalse(afterClose)
+    }
 }

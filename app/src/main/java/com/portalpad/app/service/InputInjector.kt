@@ -3906,9 +3906,32 @@ class InputInjector(
      * symbols and chords compose. No haptic (unlike pressKey — this fires once per
      * keystroke), no IME re-pin. No-op when there's no external display.
      */
+    @Volatile private var swallowingHardwareBackUp = false
+
+    private fun consumeBackForDisplayKeyboard(emitHaptic: Boolean): Boolean {
+        val consumed = com.portalpad.app.presentation.DisplayKeyboardBackHandler
+            .consumeBackIfKeyboardOpen()
+        if (consumed) {
+            if (emitHaptic) clickHaptic()
+            Log.i(TAG, "DIAG-KBSTATE Back consumed to dismiss external keyboard")
+        }
+        return consumed
+    }
+
     fun injectKeyEvent(keycode: Int, down: Boolean, metaState: Int) = safe {
         val targetDisplay = displayId
         if (targetDisplay != 0) {
+            if (keycode == KeyEvent.KEYCODE_BACK) {
+                if (down) {
+                    if (consumeBackForDisplayKeyboard(emitHaptic = false)) {
+                        swallowingHardwareBackUp = true
+                        return@safe
+                    }
+                } else if (swallowingHardwareBackUp) {
+                    swallowingHardwareBackUp = false
+                    return@safe
+                }
+            }
             val action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
             keyExecutor.execute {
                 try {
@@ -3933,9 +3956,15 @@ class InputInjector(
         }
     }
 
-    fun back() = pressKey(KeyEvent.KEYCODE_BACK, repin = false)
-    fun backWithoutHaptic() =
+    fun back() {
+        if (consumeBackForDisplayKeyboard(emitHaptic = true)) return
+        pressKey(KeyEvent.KEYCODE_BACK, repin = false)
+    }
+
+    fun backWithoutHaptic() {
+        if (consumeBackForDisplayKeyboard(emitHaptic = false)) return
         pressKeyInternal(KeyEvent.KEYCODE_BACK, repin = false, emitHaptic = false)
+    }
 
     /**
      * Back that won't black out the wallpaper. Pressing Back at the bare
@@ -3946,6 +3975,7 @@ class InputInjector(
      * error we default to sending Back (don't break the primary function).
      */
     fun backGuarded() {
+        if (consumeBackForDisplayKeyboard(emitHaptic = true)) return
         keyExecutor.execute {
             val hasRealApp = runCatching {
                 PortalPadApp.instance.freeform.listTasks(displayId).any { rt ->

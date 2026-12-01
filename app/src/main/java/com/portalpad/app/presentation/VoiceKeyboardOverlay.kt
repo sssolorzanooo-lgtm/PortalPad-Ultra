@@ -128,7 +128,7 @@ object VoiceKeyboardOverlay : LifecycleOwner, SavedStateRegistryOwner, ViewModel
     private var windowManager: WindowManager? = null
     private var hostContext: Context? = null
     private var activeDisplayId: Int = Display.INVALID_DISPLAY
-    private var isShowing = false
+    @Volatile private var isShowing = false
     private var stateAttached = false
 
     private var speechRecognizer: SpeechRecognizer? = null
