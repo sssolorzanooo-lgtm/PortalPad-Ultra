@@ -9514,6 +9514,30 @@ private fun DockCustomizationPage(onBack: () -> Unit) {
                     onValueChange = { n -> scope.launch { prefs.setDockConfig(dockCfg.copy(revealZoneWidthPct = n.toInt())) } },
                     valueRange = 10f..100f, steps = 89, colors = sliderColors(),
                 )
+                val dockRevealDelayMs = com.portalpad.app.data.snapRevealDelayMs(dockCfg.revealDelayMs)
+                Text(
+                    "Reveal threshold: ${com.portalpad.app.data.formatRevealDelayMs(dockRevealDelayMs)}",
+                    color = PhoneOnSurfaceMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Slider(
+                    value = dockRevealDelayMs.toFloat(),
+                    onValueChange = { n ->
+                        val snapped = com.portalpad.app.data.snapRevealDelayMs(n)
+                        if (snapped != dockCfg.revealDelayMs) {
+                            scope.launch { prefs.setDockConfig(dockCfg.copy(revealDelayMs = snapped)) }
+                        }
+                    },
+                    valueRange = com.portalpad.app.data.MIN_REVEAL_DELAY_MS.toFloat()..com.portalpad.app.data.MAX_REVEAL_DELAY_MS.toFloat(),
+                    steps = 11,
+                    colors = sliderColors(),
+                    modifier = Modifier.testTag("dock_reveal_delay_slider"),
+                )
+                Text(
+                    "How long the cursor must stay in the reveal zone before the dock pops up (0 to 3s in 250ms steps).",
+                    color = PhoneOnSurfaceDim,
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "The detection zone is highlighted on the external display while this page is open, so you can see what you're adjusting. It disappears when you go back.",
                     color = PhoneOnSurfaceMuted, style = MaterialTheme.typography.bodySmall,
@@ -9604,6 +9628,7 @@ private fun DockCustomizationPage(onBack: () -> Unit) {
                                     revealZoneHeightPx = 3,
                                     revealZoneWidthPct = 50,
                                     zoneHighlightColor = 0x66FFC83A,
+                                    revealDelayMs = com.portalpad.app.data.DEFAULT_REVEAL_DELAY_MS,
                                 ),
                             )
                         }
@@ -9773,6 +9798,30 @@ private fun TopBarCustomizationPage(onBack: () -> Unit) {
                     onValueChange = { n -> scope.launch { prefs.setTopBarConfig(topBarCfg.copy(revealZoneWidthPct = n.toInt())) } },
                     valueRange = 10f..100f, steps = 89, colors = sliderColors(),
                 )
+                val topBarRevealDelayMs = com.portalpad.app.data.snapRevealDelayMs(topBarCfg.revealDelayMs)
+                Text(
+                    "Reveal threshold: ${com.portalpad.app.data.formatRevealDelayMs(topBarRevealDelayMs)}",
+                    color = PhoneOnSurfaceMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Slider(
+                    value = topBarRevealDelayMs.toFloat(),
+                    onValueChange = { n ->
+                        val snapped = com.portalpad.app.data.snapRevealDelayMs(n)
+                        if (snapped != topBarCfg.revealDelayMs) {
+                            scope.launch { prefs.setTopBarConfig(topBarCfg.copy(revealDelayMs = snapped)) }
+                        }
+                    },
+                    valueRange = com.portalpad.app.data.MIN_REVEAL_DELAY_MS.toFloat()..com.portalpad.app.data.MAX_REVEAL_DELAY_MS.toFloat(),
+                    steps = 11,
+                    colors = sliderColors(),
+                    modifier = Modifier.testTag("top_bar_reveal_delay_slider"),
+                )
+                Text(
+                    "How long the cursor must stay in the reveal zone before the top bar pops up (0 to 3s in 250ms steps).",
+                    color = PhoneOnSurfaceDim,
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "The detection zone is highlighted on the external display while this page is open, so you can see what you're adjusting. It disappears when you go back.",
                     color = PhoneOnSurfaceMuted, style = MaterialTheme.typography.bodySmall,
@@ -9833,6 +9882,7 @@ private fun TopBarCustomizationPage(onBack: () -> Unit) {
                                     revealZoneWidthPct = 50,
                                     zoneHighlightColor = 0x66FFC83A,
                                     autoHideAfterSec = 0,
+                                    revealDelayMs = com.portalpad.app.data.DEFAULT_REVEAL_DELAY_MS,
                                 ),
                             )
                         }

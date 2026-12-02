@@ -139,5 +139,38 @@ class DockManualHideController(
             val threshold = edgeThresholdPx.coerceIn(2, 200)
             return x <= displayWidthPx.toFloat() && y >= displayHeightPx - threshold
         }
+
+        /**
+         * Returns true when ([x], [y]) falls inside the centered reveal band
+         * along [position]'s screen edge with thickness [edgeThresholdPx].
+         */
+        fun isCursorInRevealZone(
+            x: Float,
+            y: Float,
+            displayWidthPx: Int,
+            displayHeightPx: Int,
+            position: com.portalpad.app.data.DockPosition,
+            edgeThresholdPx: Int,
+            revealZoneWidthPct: Int,
+        ): Boolean {
+            if (displayWidthPx <= 0 || displayHeightPx <= 0) return false
+            if (x < 0f || y < 0f) return false
+            val threshold = edgeThresholdPx.coerceIn(2, 200)
+            val fraction = revealZoneWidthPct.coerceIn(10, 100) / 100f
+            val wBand = displayWidthPx * fraction
+            val hBand = displayHeightPx * fraction
+            val xLo = (displayWidthPx - wBand) / 2f
+            val xHi = xLo + wBand
+            val yLo = (displayHeightPx - hBand) / 2f
+            val yHi = yLo + hBand
+            val inXBand = x in xLo..xHi
+            val inYBand = y in yLo..yHi
+            return when (position) {
+                com.portalpad.app.data.DockPosition.BOTTOM -> y >= displayHeightPx - threshold && inXBand
+                com.portalpad.app.data.DockPosition.TOP -> y <= threshold && inXBand
+                com.portalpad.app.data.DockPosition.LEFT -> x <= threshold && inYBand
+                com.portalpad.app.data.DockPosition.RIGHT -> x >= displayWidthPx - threshold && inYBand
+            }
+        }
     }
 }

@@ -599,8 +599,8 @@ fun DockBar(
     // is drawn here; it's a pure cursor-position threshold. Thickness + span are
     // now user-configurable (mirroring the top bar's detection zone).
     val edgeThresholdPx = config.revealZoneHeightPx.coerceIn(2, 200)
-    val triggerBandFraction = config.revealZoneWidthPct.coerceIn(10, 100) / 100f
-    var wasAtRevealEdge by remember { mutableStateOf(false) }
+    val triggerBandPct = config.revealZoneWidthPct.coerceIn(10, 100)
+    val revealDelayMs = com.portalpad.app.data.snapRevealDelayMs(config.revealDelayMs)
 
     val atLowerEdge = remember(cursorPos, displayMetrics, edgeThresholdPx) {
         val metrics = displayMetrics ?: return@remember false
@@ -628,45 +628,45 @@ fun DockBar(
         lastInteraction = System.currentTimeMillis()
     }
 
-    LaunchedEffect(cursorPos, config.position, externalDisplayId, edgeThresholdPx, triggerBandFraction, manualHidden) {
-        if (manualHidden) {
-            wasAtRevealEdge = false
+    val atDockRevealZone = remember(
+        cursorPos,
+        config.position,
+        displayMetrics,
+        edgeThresholdPx,
+        triggerBandPct,
+        manualHidden,
+        topBarPreviewing,
+        widgetOverlayUp,
+    ) {
+        if (manualHidden || topBarPreviewing || widgetOverlayUp) return@remember false
+        val metrics = displayMetrics ?: return@remember false
+        DockManualHideController.isCursorInRevealZone(
+            x = cursorPos.first,
+            y = cursorPos.second,
+            displayWidthPx = metrics.widthPixels,
+            displayHeightPx = metrics.heightPixels,
+            position = config.position,
+            edgeThresholdPx = edgeThresholdPx,
+            revealZoneWidthPct = triggerBandPct,
+        )
+    }
+
+    val hiddenForReveal = !manualHidden && !topBarPreviewing && !widgetOverlayUp && !dockCustomizing && !dockDisplayed
+
+    // Reveal dwell timer: wait continuously inside the active zone for [revealDelayMs]
+    // before popping up an auto-hidden or scroll-hidden dock. Moving out cancels immediately;
+    // jittering inside the active zone keeps [atDockRevealZone] true so the timer doesn't reset.
+    LaunchedEffect(atDockRevealZone, hiddenForReveal, revealDelayMs, externalDisplayId) {
+        if (!atDockRevealZone || !hiddenForReveal || externalDisplayId == null) {
             return@LaunchedEffect
         }
-        if (config.autoHideAfterSec <= 0) return@LaunchedEffect
-        // While the top-bar page is previewing, the dock stays hidden — don't let
-        // an edge-hover summon it back over the zone preview.
-        if (topBarPreviewing) return@LaunchedEffect
-        val id = externalDisplayId ?: return@LaunchedEffect
-        val metrics = displayMetrics ?: return@LaunchedEffect
-        val (x, y) = cursorPos
-        if (x < 0f || y < 0f) {
-            wasAtRevealEdge = false
-            return@LaunchedEffect
+        if (revealDelayMs > 0) {
+            delay(revealDelayMs.toLong())
         }
-        // Centered band bounds along each axis.
-        val wBand = metrics.widthPixels * triggerBandFraction
-        val hBand = metrics.heightPixels * triggerBandFraction
-        val xLo = (metrics.widthPixels - wBand) / 2f
-        val xHi = xLo + wBand
-        val yLo = (metrics.heightPixels - hBand) / 2f
-        val yHi = yLo + hBand
-        val inXBand = x in xLo..xHi
-        val inYBand = y in yLo..yHi
-        val atEdge = when (config.position) {
-            DockPosition.BOTTOM -> y >= metrics.heightPixels - edgeThresholdPx && inXBand
-            DockPosition.TOP -> y <= edgeThresholdPx && inXBand
-            DockPosition.LEFT -> x <= edgeThresholdPx && inYBand
-            DockPosition.RIGHT -> x >= metrics.widthPixels - edgeThresholdPx && inYBand
-        }
-        val enteredEdge = atEdge && !wasAtRevealEdge
-        wasAtRevealEdge = atEdge
-        if (enteredEdge || (atEdge && !visible)) {
-            scrollTracker.reveal()
-            scrollHidden = false
-            visible = true
-            lastInteraction = System.currentTimeMillis()
-        }
+        scrollTracker.reveal()
+        scrollHidden = false
+        visible = true
+        lastInteraction = System.currentTimeMillis()
     }
 
     val align = when (config.position) {

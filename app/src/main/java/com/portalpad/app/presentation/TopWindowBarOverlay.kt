@@ -525,7 +525,12 @@ class TopWindowBarOverlay(
                     // rebuild ~150ms after the drag settles so dragging doesn't
                     // thrash the window. Everything else restyles in place.
                     val sizeChanged = cfg.sizePct != topBarCfg.sizePct
+                    val delayChanged = cfg.revealDelayMs != topBarCfg.revealDelayMs
                     topBarCfg = cfg
+                    if (delayChanged) {
+                        topEdgeDwellJob?.cancel()
+                        topEdgeDwellJob = null
+                    }
                     // If the user switches to always-visible (autoHideAfterSec <= 0)
                     // while the bar is attached, pin it shown now — don't wait for a
                     // cursor event. (No-op if a size rebuild is about to run below.)
@@ -590,6 +595,8 @@ class TopWindowBarOverlay(
                 // bar is unreachable beneath the scrim, so suppress reveal (and
                 // hide if already shown). Returns to normal on layer dismissal.
                 if (com.portalpad.app.PortalPadApp.instance.widgetOverlayOpen.value) {
+                    topEdgeDwellJob?.cancel()
+                    topEdgeDwellJob = null
                     topInteractionOwner = TopInteractionOwner.NONE
                     if (shown && mode == Mode.IDLE) setShown(false)
                     return@collect
@@ -652,6 +659,8 @@ class TopWindowBarOverlay(
                 // elsewhere claims PortalPad, so crossing buttons and gaps does
                 // not let Android steal the interaction halfway through.
                 if (nativeCaptionAtPoint) {
+                    topEdgeDwellJob?.cancel()
+                    topEdgeDwellJob = null
                     topInteractionOwner = TopInteractionOwner.NATIVE_CAPTION
                     if (shown) setShown(false)
                     return@collect
@@ -674,10 +683,16 @@ class TopWindowBarOverlay(
                 // While previewing on the customization page, the bar is pinned
                 // shown — don't let the cursor-below rule hide it.
                 if (zonePreviewActive) { if (!shown) setShown(true); return@collect }
+                val dwellMs = com.portalpad.app.data.snapRevealDelayMs(topBarCfg.revealDelayMs).toLong()
                 if (y <= zoneH && inBand && !shown && !suppressRevealUntilExit) {
-                    if (topEdgeDwellJob?.isActive != true) {
+                    if (dwellMs <= 0L) {
+                        topEdgeDwellJob?.cancel()
+                        topEdgeDwellJob = null
+                        topInteractionOwner = TopInteractionOwner.PORTALPAD
+                        setShown(true)
+                    } else if (topEdgeDwellJob?.isActive != true) {
                         topEdgeDwellJob = s.launch {
-                            kotlinx.coroutines.delay(1_000L)
+                            kotlinx.coroutines.delay(dwellMs)
                             topEdgeDwellJob = null
                             if (!shown && !suppressRevealUntilExit &&
                                 !com.portalpad.app.PortalPadApp.instance.widgetOverlayOpen.value &&

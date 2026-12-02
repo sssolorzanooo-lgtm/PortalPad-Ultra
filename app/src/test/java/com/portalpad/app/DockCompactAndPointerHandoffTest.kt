@@ -207,4 +207,119 @@ class DockCompactAndPointerHandoffTest {
             savedIntent.component?.className,
         )
     }
+
+    @Test
+    fun revealDelayConfig_defaultsTo1000MsAndRoundTrips() {
+        val json = Json { ignoreUnknownKeys = true }
+        val legacyDock = json.decodeFromString<DockConfig>("{}")
+        val legacyTopBar = json.decodeFromString<com.portalpad.app.data.TopBarConfig>("{}")
+        assertEquals(1000, legacyDock.revealDelayMs)
+        assertEquals(1000, legacyTopBar.revealDelayMs)
+
+        val customDock = DockConfig(revealDelayMs = 250)
+        val decodedDock = json.decodeFromString<DockConfig>(
+            json.encodeToString(DockConfig.serializer(), customDock),
+        )
+        assertEquals(250, decodedDock.revealDelayMs)
+
+        val customTopBar = com.portalpad.app.data.TopBarConfig(revealDelayMs = 2750)
+        val decodedTopBar = json.decodeFromString<com.portalpad.app.data.TopBarConfig>(
+            json.encodeToString(com.portalpad.app.data.TopBarConfig.serializer(), customTopBar),
+        )
+        assertEquals(2750, decodedTopBar.revealDelayMs)
+    }
+
+    @Test
+    fun snapAndFormatRevealDelayMs_enforces250MsIncrementsAnd0To3000Range() {
+        assertEquals(0, com.portalpad.app.data.snapRevealDelayMs(-200))
+        assertEquals(0, com.portalpad.app.data.snapRevealDelayMs(120f))
+        assertEquals(250, com.portalpad.app.data.snapRevealDelayMs(130f))
+        assertEquals(1000, com.portalpad.app.data.snapRevealDelayMs(980f))
+        assertEquals(1750, com.portalpad.app.data.snapRevealDelayMs(1700f))
+        assertEquals(3000, com.portalpad.app.data.snapRevealDelayMs(3000f))
+        assertEquals(3000, com.portalpad.app.data.snapRevealDelayMs(4500f))
+
+        assertEquals("0ms (instant)", com.portalpad.app.data.formatRevealDelayMs(0))
+        assertEquals("250ms (0.25s)", com.portalpad.app.data.formatRevealDelayMs(250))
+        assertEquals("1000ms (1.0s)", com.portalpad.app.data.formatRevealDelayMs(1000))
+        assertEquals("1500ms (1.5s)", com.portalpad.app.data.formatRevealDelayMs(1500))
+        assertEquals("3000ms (3.0s)", com.portalpad.app.data.formatRevealDelayMs(3000))
+    }
+
+    @Test
+    fun dockRevealZone_detectsCenteredEdgeBandsAcrossAllPositions() {
+        val w = 1920
+        val h = 1080
+        // BOTTOM: centered 50% band => x in [480, 1440], y >= 1070 with thickness 10.
+        assertTrue(
+            com.portalpad.app.ui.dock.DockManualHideController.isCursorInRevealZone(
+                x = 960f,
+                y = 1075f,
+                displayWidthPx = w,
+                displayHeightPx = h,
+                position = com.portalpad.app.data.DockPosition.BOTTOM,
+                edgeThresholdPx = 10,
+                revealZoneWidthPct = 50,
+            ),
+        )
+        assertFalse(
+            com.portalpad.app.ui.dock.DockManualHideController.isCursorInRevealZone(
+                x = 200f,
+                y = 1075f,
+                displayWidthPx = w,
+                displayHeightPx = h,
+                position = com.portalpad.app.data.DockPosition.BOTTOM,
+                edgeThresholdPx = 10,
+                revealZoneWidthPct = 50,
+            ),
+        )
+        // TOP: y <= 10 inside centered band.
+        assertTrue(
+            com.portalpad.app.ui.dock.DockManualHideController.isCursorInRevealZone(
+                x = 960f,
+                y = 5f,
+                displayWidthPx = w,
+                displayHeightPx = h,
+                position = com.portalpad.app.data.DockPosition.TOP,
+                edgeThresholdPx = 10,
+                revealZoneWidthPct = 50,
+            ),
+        )
+        // LEFT: x <= 10 inside centered Y band [270, 810].
+        assertTrue(
+            com.portalpad.app.ui.dock.DockManualHideController.isCursorInRevealZone(
+                x = 4f,
+                y = 540f,
+                displayWidthPx = w,
+                displayHeightPx = h,
+                position = com.portalpad.app.data.DockPosition.LEFT,
+                edgeThresholdPx = 10,
+                revealZoneWidthPct = 50,
+            ),
+        )
+        // RIGHT: x >= 1910 inside centered Y band.
+        assertTrue(
+            com.portalpad.app.ui.dock.DockManualHideController.isCursorInRevealZone(
+                x = 1915f,
+                y = 540f,
+                displayWidthPx = w,
+                displayHeightPx = h,
+                position = com.portalpad.app.data.DockPosition.RIGHT,
+                edgeThresholdPx = 10,
+                revealZoneWidthPct = 50,
+            ),
+        )
+        // Off-screen sentinel rejected.
+        assertFalse(
+            com.portalpad.app.ui.dock.DockManualHideController.isCursorInRevealZone(
+                x = -1_000_000f,
+                y = -1_000_000f,
+                displayWidthPx = w,
+                displayHeightPx = h,
+                position = com.portalpad.app.data.DockPosition.BOTTOM,
+                edgeThresholdPx = 10,
+                revealZoneWidthPct = 50,
+            ),
+        )
+    }
 }

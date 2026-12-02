@@ -1,5 +1,6 @@
 package com.portalpad.app.data
 
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
 /**
@@ -167,6 +168,10 @@ data class DockConfig(
     /** Show the Recent Apps switcher button to the right of Home on the dock.
      *  Default ON. */
     val showRecentAppsButton: Boolean = true,
+    /** Dwell threshold in milliseconds (0–3000 in 250ms steps) that the cursor
+     *  must stay inside the dock's reveal zone before an auto-hidden or
+     *  scroll-hidden dock pops up. */
+    val revealDelayMs: Int = DEFAULT_REVEAL_DELAY_MS,
 ) {
     fun addShortcut(shortcut: DockItem.Shortcut) = copy(items = items + shortcut)
 
@@ -380,6 +385,9 @@ data class TopBarConfig(
      *  defaults so the two never drift. Defaults only — a user who has customized
      *  the top bar keeps their saved style. */
     val style: BarStyle = BarStyle().run { copy(colorA = colorB, colorB = colorA) },
+    /** Dwell threshold in milliseconds (0–3000 in 250ms steps) that the cursor
+     *  must stay inside the top bar's reveal zone before it pops up. */
+    val revealDelayMs: Int = DEFAULT_REVEAL_DELAY_MS,
 )
 
 /** Gradient geometry shared by the dock and top bar. */
@@ -535,3 +543,27 @@ data class FolderWindowConfig(
 /** Soft cap on the number of TOP-LEVEL dock items (apps nested in folders are
  *  not counted). Past this, the add flow warns instead of adding. */
 const val MAX_DOCK_ITEMS = 24
+
+const val MIN_REVEAL_DELAY_MS = 0
+const val MAX_REVEAL_DELAY_MS = 3_000
+const val REVEAL_DELAY_STEP_MS = 250
+const val DEFAULT_REVEAL_DELAY_MS = 1_000
+
+/** Clamp and snap any raw reveal-delay value (ms) to the nearest 250ms increment in 0..3000. */
+fun snapRevealDelayMs(rawMs: Number): Int {
+    val snapped = (rawMs.toFloat() / REVEAL_DELAY_STEP_MS).roundToInt() * REVEAL_DELAY_STEP_MS
+    return snapped.coerceIn(MIN_REVEAL_DELAY_MS, MAX_REVEAL_DELAY_MS)
+}
+
+/** Human-readable reveal-threshold label showing both milliseconds and seconds. */
+fun formatRevealDelayMs(rawMs: Int): String {
+    val snapped = snapRevealDelayMs(rawMs)
+    if (snapped == 0) return "0ms (instant)"
+    val sec = snapped / 1000.0
+    val secText = if (snapped % 500 == 0) {
+        String.format(java.util.Locale.US, "%.1fs", sec)
+    } else {
+        String.format(java.util.Locale.US, "%.2fs", sec)
+    }
+    return "${snapped}ms ($secText)"
+}
