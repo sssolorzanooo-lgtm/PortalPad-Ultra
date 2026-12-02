@@ -46,9 +46,12 @@ class TheaterModeTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun theaterRoom_hasSix4kDrawablesWithExact16by9BlackScreensAndNoWhiteOutline() {
+    fun theaterRoom_hasSix8kDrawablesWithExact16by9BlackScreensAndNoWhiteOutline() {
         val context: Context = ApplicationProvider.getApplicationContext()
         assertEquals(6, TheaterRoom.entries.size)
+        assertEquals(TheaterRoom.RED_CARPET, TheaterRoom.fromId("crimson_velvet"))
+        assertEquals(TheaterRoom.RED_CARPET, TheaterRoom.fromId("monochrome_acoustic"))
+        assertEquals(TheaterRoom.RED_CARPET, TheaterRoom.fromId("amber_mezzanine"))
 
         TheaterRoom.entries.forEach { room ->
             assertTrue("screenLeft < screenRight for ${room.id}", room.screenLeft in 0.1f..0.5f)
@@ -70,15 +73,15 @@ class TheaterModeTest {
                 inScaled = false
             }
             BitmapFactory.decodeResource(context.resources, room.drawableRes, opts)
-            assertEquals("Expected 3840px 4K width for ${room.id}", 3840, opts.outWidth)
-            assertEquals("Expected 2160px 4K height for ${room.id}", 2160, opts.outHeight)
+            assertEquals("Expected 7680px 8K width for ${room.id}", 7680, opts.outWidth)
+            assertEquals("Expected 4320px 8K height for ${room.id}", 4320, opts.outHeight)
 
             // Decode real JPEG bytes on JVM and verify pure black interior + dark matte border (no white outline)
             val img = context.resources.openRawResource(room.drawableRes).use { stream ->
                 javax.imageio.ImageIO.read(stream)
             }
-            assertEquals(3840, img.width)
-            assertEquals(2160, img.height)
+            assertEquals(7680, img.width)
+            assertEquals(4320, img.height)
 
             val x0 = (room.screenLeft * img.width).toInt()
             val y0 = (room.screenTop * img.height).toInt()
@@ -87,15 +90,15 @@ class TheaterModeTest {
 
             var maxEdgeChannel = 0
             // Sample perimeter points along all 4 screen edges and 4px outside
-            for (x in x0..x1 step 16) {
-                for (y in listOf(y0 - 2, y0, y0 + 2, y1 - 2, y1, y1 + 2)) {
+            for (x in x0..x1 step 32) {
+                for (y in listOf(y0 - 4, y0, y0 + 4, y1 - 4, y1, y1 + 4)) {
                     val rgb = img.getRGB(x.coerceIn(0, img.width - 1), y.coerceIn(0, img.height - 1))
                     val m = maxOf((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF)
                     if (m > maxEdgeChannel) maxEdgeChannel = m
                 }
             }
-            for (y in y0..y1 step 16) {
-                for (x in listOf(x0 - 2, x0, x0 + 2, x1 - 2, x1, x1 + 2)) {
+            for (y in y0..y1 step 32) {
+                for (x in listOf(x0 - 4, x0, x0 + 4, x1 - 4, x1, x1 + 4)) {
                     val rgb = img.getRGB(x.coerceIn(0, img.width - 1), y.coerceIn(0, img.height - 1))
                     val m = maxOf((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF)
                     if (m > maxEdgeChannel) maxEdgeChannel = m
@@ -170,8 +173,8 @@ class TheaterModeTest {
         assertFalse(turnedOff.active)
         assertFalse(turnedOff.isFramingDisplay())
 
-        // Re-picking a room from Off resets zoom back to 65%
-        val repicked = turnedOff.withRoomSelected(TheaterRoom.CRIMSON_VELVET)
+        // Re-picking a home theater room from Off resets zoom back to 65%
+        val repicked = turnedOff.withRoomSelected(TheaterRoom.HOME_LIVING_DEN)
         assertTrue(repicked.isFramingDisplay())
         assertEquals(65, repicked.zoomPct)
 
@@ -281,6 +284,8 @@ class TheaterModeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("theater_mode_quick_menu").assertIsDisplayed()
         composeRule.onNodeWithTag("theater_mode_off_option").assertIsDisplayed()
+        // Screen size slider must be visible immediately without needing to swipe/scroll
+        composeRule.onNodeWithTag("theater_mode_zoom_slider").assertIsDisplayed()
 
         TheaterRoom.entries.forEach { room ->
             composeRule.onNodeWithTag("theater_room_option_${room.id}")
@@ -288,18 +293,17 @@ class TheaterModeTest {
                 .assertIsDisplayed()
         }
 
-        // Selecting VIP Lounge starts zoomed out at 65%
-        composeRule.onNodeWithTag("theater_room_option_${TheaterRoom.VIP_LOUNGE.id}")
+        // Selecting a Home Theater room starts at 65%
+        composeRule.onNodeWithTag("theater_room_option_${TheaterRoom.HOME_LIVING_DEN.id}")
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
         assertTrue(config.isFramingDisplay())
-        assertEquals(TheaterRoom.VIP_LOUNGE, config.room)
+        assertEquals(TheaterRoom.HOME_LIVING_DEN, config.room)
         assertEquals(65, config.zoomPct)
 
-        // Dragging / setting the zoom slider changes zoomPct
+        // Screen size slider stays pinned & interactive without scrolling
         composeRule.onNodeWithTag("theater_mode_zoom_slider")
-            .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(88f) }
         composeRule.waitForIdle()
@@ -307,7 +311,7 @@ class TheaterModeTest {
 
         // Selecting Regular Fullscreen (Off) turns Theater active off
         composeRule.onNodeWithTag("theater_mode_off_option")
-            .performScrollTo()
+            .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
         assertFalse(config.isFramingDisplay())

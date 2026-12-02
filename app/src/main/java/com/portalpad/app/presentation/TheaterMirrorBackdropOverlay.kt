@@ -24,7 +24,7 @@ import com.portalpad.app.data.TheaterZoomFrame
  * DRM-safe System Mirror mode is active alongside Theater Seating mode.
  *
  * The mirrored VirtualDisplay projects into [screenRect], and this window draws
- * the zoomed 4K dark theater room around [screenRect] while clipping out the
+ * the zoomed 8K dark theater room around [screenRect] while clipping out the
  * interior screen rectangle so live video shines cleanly through.
  */
 class TheaterMirrorBackdropOverlay(
@@ -113,7 +113,7 @@ class TheaterMirrorBackdropOverlay(
         fun update(drawableRes: Int, frame: TheaterZoomFrame, dstScreen: Rect) {
             if (currentResId != drawableRes || bitmap == null) {
                 bitmap?.recycle()
-                bitmap = decodeTheaterBitmap(drawableRes)
+                bitmap = decodeTheaterBitmap(drawableRes, initialSample = 1)
                 currentResId = drawableRes
             }
             zoomFrame = frame
@@ -121,28 +121,26 @@ class TheaterMirrorBackdropOverlay(
             invalidate()
         }
 
-        private fun decodeTheaterBitmap(drawableRes: Int): Bitmap? {
-            val opts = BitmapFactory.Options().apply {
-                inScaled = false
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            return try {
-                BitmapFactory.decodeResource(resources, drawableRes, opts)
-            } catch (_: OutOfMemoryError) {
-                runCatching {
-                    BitmapFactory.decodeResource(
+        private fun decodeTheaterBitmap(drawableRes: Int, initialSample: Int): Bitmap? {
+            var sample = initialSample.coerceAtLeast(1)
+            while (sample <= 4) {
+                try {
+                    return BitmapFactory.decodeResource(
                         resources,
                         drawableRes,
                         BitmapFactory.Options().apply {
                             inScaled = false
-                            inSampleSize = 2
+                            inSampleSize = sample
                             inPreferredConfig = Bitmap.Config.ARGB_8888
                         },
                     )
-                }.getOrNull()
-            } catch (_: Throwable) {
-                null
+                } catch (_: OutOfMemoryError) {
+                    sample *= 2
+                } catch (_: Throwable) {
+                    return null
+                }
             }
+            return null
         }
 
         fun releaseBitmap() {
@@ -152,11 +150,27 @@ class TheaterMirrorBackdropOverlay(
         }
 
         override fun onDraw(canvas: Canvas) {
-            val bmp = bitmap ?: return
+            var bmp = bitmap ?: return
             val frame = zoomFrame ?: return
             val w = width
             val h = height
             if (w <= 0 || h <= 0) return
+
+            // Ensure 8K bitmap fits HWUI texture limit for the active hardware canvas
+            val maxW = canvas.maximumBitmapWidth
+            val maxH = canvas.maximumBitmapHeight
+            if (currentResId != 0 && ((maxW > 0 && bmp.width > maxW) || (maxH > 0 && bmp.height > maxH))) {
+                var sample = 2
+                while ((maxW > 0 && bmp.width / sample > maxW) || (maxH > 0 && bmp.height / sample > maxH)) {
+                    sample *= 2
+                }
+                val resized = decodeTheaterBitmap(currentResId, initialSample = sample)
+                if (resized != null) {
+                    bmp.recycle()
+                    bmp = resized
+                    bitmap = resized
+                }
+            }
 
             val save = canvas.save()
             if (!screenRect.isEmpty) {

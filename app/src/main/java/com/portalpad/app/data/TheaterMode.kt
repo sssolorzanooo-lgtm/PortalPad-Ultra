@@ -8,10 +8,11 @@ const val MAX_THEATER_ZOOM_PCT = 100
 const val DEFAULT_THEATER_ZOOM_PCT = 65
 
 /**
- * Six pre-bundled 4K UHD (3840x2160) empty dark theater rooms. Each room declares
- * the exact 16:9 (`rw == rh`) normalized [0..1] bounding box of its pure pitch-black
- * cinema screen opening so the live external display locks cleanly edge-to-edge with
- * zero border gaps or white outline across all zoom steps.
+ * Six pre-bundled 8K UHD (7680x4320) empty dark rooms: three classic cinema halls
+ * (`RED_CARPET`, `VIP_LOUNGE`, `IMAX_STARLIGHT`) and three lights-off home theater rooms
+ * (`HOME_LIVING_DEN`, `HOME_BASEMENT_MEDIA`, `HOME_COZY_DEN`) framed closer to the screen.
+ * Each room declares the exact 16:9 (`rw == rh`) normalized [0..1] bounding box of its
+ * pure pitch-black screen opening so the live display locks cleanly with zero white outline.
  */
 @Serializable
 enum class TheaterRoom(
@@ -24,16 +25,6 @@ enum class TheaterRoom(
     val screenRight: Float,
     val screenBottom: Float,
 ) {
-    CRIMSON_VELVET(
-        id = "crimson_velvet",
-        title = "Crimson Velvet",
-        subtitle = "Red curtains & brass",
-        drawableRes = R.drawable.img_theater_crimson_velvet,
-        screenLeft = 0.3750f,
-        screenTop = 0.2730f,
-        screenRight = 0.6250f,
-        screenBottom = 0.5230f,
-    ),
     RED_CARPET(
         id = "red_carpet",
         title = "Red Carpet",
@@ -43,26 +34,6 @@ enum class TheaterRoom(
         screenTop = 0.2600f,
         screenRight = 0.6130f,
         screenBottom = 0.4860f,
-    ),
-    MONOCHROME_ACOUSTIC(
-        id = "monochrome_acoustic",
-        title = "Monochrome",
-        subtitle = "Acoustic steel hall",
-        drawableRes = R.drawable.img_theater_monochrome_acoustic,
-        screenLeft = 0.3970f,
-        screenTop = 0.3070f,
-        screenRight = 0.6030f,
-        screenBottom = 0.5130f,
-    ),
-    AMBER_MEZZANINE(
-        id = "amber_mezzanine",
-        title = "Amber Hall",
-        subtitle = "Warm sconce glow",
-        drawableRes = R.drawable.img_theater_amber_mezzanine,
-        screenLeft = 0.3980f,
-        screenTop = 0.2980f,
-        screenRight = 0.6080f,
-        screenBottom = 0.5080f,
     ),
     VIP_LOUNGE(
         id = "vip_lounge",
@@ -83,6 +54,36 @@ enum class TheaterRoom(
         screenTop = 0.2460f,
         screenRight = 0.6490f,
         screenBottom = 0.5420f,
+    ),
+    HOME_LIVING_DEN(
+        id = "home_living_den",
+        title = "Living Room",
+        subtitle = "Home lights off",
+        drawableRes = R.drawable.img_theater_home_living_den,
+        screenLeft = 0.3420f,
+        screenTop = 0.2560f,
+        screenRight = 0.6600f,
+        screenBottom = 0.5740f,
+    ),
+    HOME_BASEMENT_MEDIA(
+        id = "home_basement_media",
+        title = "Media Room",
+        subtitle = "Home loveseat",
+        drawableRes = R.drawable.img_theater_home_basement_media,
+        screenLeft = 0.3440f,
+        screenTop = 0.2660f,
+        screenRight = 0.6520f,
+        screenBottom = 0.5740f,
+    ),
+    HOME_COZY_DEN(
+        id = "home_cozy_den",
+        title = "Cozy Den",
+        subtitle = "Loft lounge",
+        drawableRes = R.drawable.img_theater_home_cozy_den,
+        screenLeft = 0.3310f,
+        screenTop = 0.2070f,
+        screenRight = 0.6650f,
+        screenBottom = 0.5410f,
     ),
     ;
 
@@ -105,11 +106,11 @@ enum class TheaterRoom(
     }
 
     /**
-     * Computes the visible crop window of this 4K theater backdrop and the
+     * Computes the visible crop window of this 8K theater backdrop and the
      * matching OpenGL NDC quad bounds for the live virtual display screen at [zoomPct].
      *
-     * - `zoomPct == 40`: full 4K theater room (`[0,0,1,1]`) is visible around the screen.
-     * - `zoomPct == 65`: mid-auditorium view (~60% screen with seats, walls & ceiling).
+     * - `zoomPct == 40`: full 8K room (`[0,0,1,1]`) is visible around the screen.
+     * - `zoomPct == 65`: mid-room view (~60% screen with seats, walls & ceiling).
      * - `zoomPct == 100`: camera zoomed completely into the screen (`[-1,1]x[-1,1]`).
      */
     fun computeZoomFrame(zoomPct: Int): TheaterZoomFrame {
@@ -155,13 +156,13 @@ enum class TheaterRoom(
 
     companion object {
         fun fromId(id: String?): TheaterRoom =
-            entries.firstOrNull { it.id == id } ?: CRIMSON_VELVET
+            entries.firstOrNull { it.id == id } ?: RED_CARPET
     }
 }
 
 /**
  * Paired viewport framing output from [TheaterRoom.computeZoomFrame]:
- * - [roomUvLeft]..[roomUvBottom]: sub-rectangle `[0..1]` of the 4K theater photo visible.
+ * - [roomUvLeft]..[roomUvBottom]: sub-rectangle `[0..1]` of the 8K theater photo visible.
  * - [screenNdcLeft]..[screenNdcBottom]: OpenGL clip-space bounds `[-1..1]` where the live
  *   screen draws (`y = +1` top, `y = -1` bottom).
  */
@@ -202,7 +203,7 @@ data class TheaterZoomFrame(
 data class TheaterModeConfig(
     val featureEnabled: Boolean = false,
     val active: Boolean = false,
-    val roomId: String = TheaterRoom.CRIMSON_VELVET.id,
+    val roomId: String = TheaterRoom.RED_CARPET.id,
     val zoomPct: Int = DEFAULT_THEATER_ZOOM_PCT,
 ) {
     val room: TheaterRoom get() = TheaterRoom.fromId(roomId)

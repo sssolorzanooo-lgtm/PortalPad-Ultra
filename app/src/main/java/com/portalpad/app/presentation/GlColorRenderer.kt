@@ -73,7 +73,7 @@ class GlColorRenderer(
     private var uGamma = 0
     private var uTexture = 0
 
-    // Optional experimental Theater Seating backdrop pass (4K 2D texture drawn behind VD quad).
+    // Optional experimental Theater Seating backdrop pass (8K 2D texture drawn behind VD quad).
     private var theaterProgram = 0
     private var theaterTexId = 0
     private var theaterAPos = 0
@@ -180,9 +180,9 @@ class GlColorRenderer(
 
     /**
      * Enables or clears the experimental Theater Seating backdrop + locked screen quad.
-     * When [drawableRes] and [frame] are non-null, decodes/uploads the 4K theater room
-     * texture once on the GL thread (downsampling only if GPU `GL_MAX_TEXTURE_SIZE` is
-     * smaller than the image) and frames the live VD screen inside [frame].
+     * When [drawableRes] and [frame] are non-null, decodes/uploads the 8K theater room
+     * texture once on the GL thread (downsampling if GPU `GL_MAX_TEXTURE_SIZE` is
+     * smaller than the image or on heap OOM) and frames the live VD screen inside [frame].
      */
     fun setTheaterFrame(
         drawableRes: Int?,
@@ -213,12 +213,23 @@ class GlColorRenderer(
                     ) {
                         sampleSize *= 2
                     }
-                    val opts = BitmapFactory.Options().apply {
-                        inScaled = false
-                        inSampleSize = sampleSize
-                        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                    var bmp: android.graphics.Bitmap? = null
+                    while (sampleSize <= 4 && bmp == null) {
+                        bmp = try {
+                            BitmapFactory.decodeResource(
+                                resources,
+                                drawableRes,
+                                BitmapFactory.Options().apply {
+                                    inScaled = false
+                                    inSampleSize = sampleSize
+                                    inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                                },
+                            )
+                        } catch (_: OutOfMemoryError) {
+                            sampleSize *= 2
+                            null
+                        }
                     }
-                    val bmp = BitmapFactory.decodeResource(resources, drawableRes, opts)
                     if (bmp != null) {
                         try {
                             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, theaterTexId)

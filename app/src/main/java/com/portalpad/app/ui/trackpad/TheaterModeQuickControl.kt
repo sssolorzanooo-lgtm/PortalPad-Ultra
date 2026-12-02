@@ -1,5 +1,7 @@
 package com.portalpad.app.ui.trackpad
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -38,11 +41,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,9 +76,9 @@ import kotlin.math.roundToInt
 /**
  * Floating popup menu anchored to the Trackpad top-bar Theater icon.
  * Styled as a sibling to [SideModeQuickButton]'s quick menu, offering:
- * - Regular Fullscreen (Off) toggle card
- * - 6 dark 4K empty cinema room thumbnails in a 2×3 grid
- * - Live screen zoom slider (40%..100%)
+ * - Regular Fullscreen (Off) toggle card (pinned top)
+ * - 6 dark 8K cinema & home-theater room thumbnails in a compact 3×2 grid (scrollable if needed)
+ * - Always-visible pinned screen size slider (40%..100%) at the bottom
  */
 @Composable
 fun TheaterModeQuickMenuPopup(
@@ -138,16 +142,16 @@ fun TheaterModeQuickMenuCard(
     val clampedZoom = zoomPct.coerceIn(MIN_THEATER_ZOOM_PCT, MAX_THEATER_ZOOM_PCT)
     Column(
         modifier = modifier
-            .widthIn(min = 296.dp, max = 352.dp)
+            .widthIn(min = 312.dp, max = 380.dp)
             .heightIn(max = 560.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(PhoneSurfaceElevated)
             .border(1.dp, PhonePrimaryDim, RoundedCornerShape(20.dp))
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("theater_mode_quick_menu"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Pinned Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -181,13 +185,13 @@ fun TheaterModeQuickMenuCard(
             }
         }
 
-        // Regular Fullscreen (Off) option
+        // Pinned Regular Fullscreen (Off) option
         val offSelected = !isTheaterActive
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(
                     if (offSelected) PhonePrimary.copy(alpha = 0.20f)
                     else Color.White.copy(alpha = 0.05f),
@@ -195,18 +199,18 @@ fun TheaterModeQuickMenuCard(
                 .border(
                     1.dp,
                     if (offSelected) PhonePrimaryBright else PhoneOnSurfaceMuted.copy(alpha = 0.24f),
-                    RoundedCornerShape(14.dp),
+                    RoundedCornerShape(12.dp),
                 )
                 .clickable(onClick = onSelectOff)
                 .testTag("theater_mode_off_option")
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SideModeFullscreenGlyph(
                 selected = offSelected,
                 activeColor = PhonePrimaryBright,
-                modifier = Modifier.size(width = 32.dp, height = 22.dp),
+                modifier = Modifier.size(width = 30.dp, height = 20.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -214,11 +218,15 @@ fun TheaterModeQuickMenuCard(
                     color = PhoneOnSurface,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (offSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = stringResource(R.string.theater_mode_off_subtitle),
                     color = PhoneOnSurfaceMuted,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (offSelected) {
@@ -231,17 +239,23 @@ fun TheaterModeQuickMenuCard(
             }
         }
 
-        // 2×3 Grid of 6 4K dark empty theater rooms
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Scrollable Middle Region: compact 3×2 grid of 6 dark 8K rooms
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
                 text = stringResource(R.string.theater_mode_rooms_label),
                 color = PhoneOnSurfaceMuted,
                 style = MaterialTheme.typography.labelMedium,
             )
-            TheaterRoom.entries.chunked(2).forEach { rowRooms ->
+            TheaterRoom.entries.chunked(3).forEach { rowRooms ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     rowRooms.forEach { room ->
                         val selected = isTheaterActive && selectedRoom == room
@@ -252,15 +266,19 @@ fun TheaterModeQuickMenuCard(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    if (rowRooms.size == 1) {
+                    repeat(3 - rowRooms.size) {
                         Spacer(Modifier.weight(1f))
                     }
                 }
             }
         }
 
-        // Live screen zoom slider (40%..100%)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Pinned Footer: Screen size slider is ALWAYS visible without scrolling
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
             Text(
                 text = stringResource(R.string.theater_mode_zoom_label, clampedZoom),
                 color = PhoneOnSurface,
@@ -284,7 +302,9 @@ fun TheaterModeQuickMenuCard(
             Text(
                 text = stringResource(R.string.theater_mode_zoom_note),
                 color = PhoneOnSurfaceMuted,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -297,10 +317,22 @@ private fun TheaterRoomThumbnailCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    // Decode 8K rooms downsampled (480x270) for thumbnails so 6 cards stay <2MB total in RAM
+    val thumbnailImage = remember(room.drawableRes) {
+        runCatching {
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = 16
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeResource(context.resources, room.drawableRes, opts)?.asImageBitmap()
+        }.getOrNull()
+    }
+
     Column(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(
                 if (selected) PhoneAccent.copy(alpha = 0.22f)
                 else Color.White.copy(alpha = 0.05f),
@@ -308,51 +340,50 @@ private fun TheaterRoomThumbnailCard(
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) PhoneAccent else PhoneOnSurfaceMuted.copy(alpha = 0.26f),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
             )
             .clickable(onClick = onClick)
             .testTag("theater_room_option_${room.id}")
-            .padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .background(Color.Black),
         ) {
-            Image(
-                painter = painterResource(room.drawableRes),
-                contentDescription = room.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (thumbnailImage != null) {
+                Image(
+                    bitmap = thumbnailImage,
+                    contentDescription = room.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             if (selected) {
-                // Subtle accent frame over the pitch-black cinema screen only when active
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val left = room.screenLeft * size.width
                     val top = room.screenTop * size.height
                     val width = (room.screenRight - room.screenLeft) * size.width
                     val height = (room.screenBottom - room.screenTop) * size.height
                     drawRoundRect(
-                        color = PhoneAccent.copy(alpha = 0.8f),
+                        color = PhoneAccent.copy(alpha = 0.85f),
                         topLeft = Offset(left, top),
                         size = Size(width, height),
                         cornerRadius = CornerRadius(1.5f, 1.5f),
                         style = Stroke(width = 1.6f),
                     )
                 }
-            }
-            if (selected) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = null,
                     tint = PhoneAccent,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(16.dp),
+                        .padding(3.dp)
+                        .size(14.dp),
                 )
             }
         }
@@ -360,7 +391,7 @@ private fun TheaterRoomThumbnailCard(
             Text(
                 text = room.title,
                 color = if (selected) PhoneOnSurface else PhoneOnSurface.copy(alpha = 0.92f),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
