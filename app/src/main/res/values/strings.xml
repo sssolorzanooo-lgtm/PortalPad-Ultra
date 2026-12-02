@@ -64,8 +64,6 @@
     <string name="theater_mode_rooms_label">Dark 8K Theaters &amp; Home</string>
     <string name="theater_mode_zoom_label">Screen size: %1$d%%</string>
     <string name="theater_mode_zoom_note">Zoom out to reveal seats, walls &amp; ceiling — 100% fills the panel</string>
-    <string name="theater_mode_toggle_label">Theater Seating mode (experimental)</string>
-    <string name="theater_mode_toggle_desc">Replaces the trackpad top-bar screenshot/record button with a Theater menu offering 6 dark 8K cinema halls &amp; home theaters with live zoom-out seating depth.</string>
 
 
     <!-- Dock settings -->

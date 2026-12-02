@@ -1,11 +1,8 @@
 package com.portalpad.app.ui.trackpad
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.portalpad.app.ui.theme.PhoneOnSurface
 import com.portalpad.app.ui.theme.PhoneOnSurfaceMuted
 import com.portalpad.app.ui.theme.PhonePrimary
+import com.portalpad.app.ui.theme.PhonePrimaryBright
 import com.portalpad.app.ui.theme.PhoneSurface
 import com.portalpad.app.ui.theme.PhoneSurfaceElevated
 
@@ -35,13 +33,7 @@ fun TrackpadTopBar(
     mode: TrackpadViewMode,
     onSelectMode: (TrackpadViewMode) -> Unit,
     onHideClick: () -> Unit,
-    onScreenshotClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    isRecording: Boolean = false,
-    recordingLabel: String = "",
-    onStartRecording: () -> Unit = {},
-    onStopRecording: () -> Unit = {},
-    theaterModeEnabled: Boolean = false,
     theaterActive: Boolean = false,
     onTheaterClick: () -> Unit = {},
     theaterMenuContent: @Composable () -> Unit = {},
@@ -82,89 +74,35 @@ fun TrackpadTopBar(
                 selected = mode == TrackpadViewMode.AIR_MOUSE,
                 onClick = { onSelectMode(TrackpadViewMode.AIR_MOUSE) },
                 modifier = Modifier.weight(1f),
-                compact = isRecording,
             )
             SegmentButton(
                 label = "Trackpad",
                 selected = mode == TrackpadViewMode.TRACKPAD,
                 onClick = { onSelectMode(TrackpadViewMode.TRACKPAD) },
                 modifier = Modifier.weight(1f),
-                compact = isRecording,
             )
             SegmentButton(
                 label = "Remote",
                 selected = mode == TrackpadViewMode.REMOTE,
                 onClick = { onSelectMode(TrackpadViewMode.REMOTE) },
                 modifier = Modifier.weight(1f),
-                compact = isRecording,
             )
         }
 
-        if (theaterModeEnabled) {
-            Box {
-                IconBubble(
-                    onClick = onTheaterClick,
-                    onLongClick = null,
-                    highlighted = theaterActive,
-                    modifier = Modifier.testTag("top_bar_theater_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Theaters,
-                        contentDescription = stringResource(com.portalpad.app.R.string.theater_mode_cd),
-                        tint = if (theaterActive) com.portalpad.app.ui.theme.PhonePrimaryBright else PhoneOnSurfaceMuted,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                theaterMenuContent()
-            }
-        } else {
-            // Screenshot / record. Tap = screenshot of the external display.
-            // Long-press = start recording. While recording, the icon becomes a red
-            // pulsing stop-square, a plain tap stops it (finalizes the MP4), and an
-            // elapsed-time readout shows beside it (there's no system notification
-            // for a shell screenrecord, so this is the only "it's live" cue).
-            if (isRecording) {
-                Text(
-                    recordingLabel,
-                    color = Color(0xFFE5484D),
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Spacer(Modifier.width(2.dp))
-            }
+        Box {
             IconBubble(
-                onClick = { if (isRecording) onStopRecording() else onScreenshotClick() },
-                onLongClick = if (isRecording) null else onStartRecording,
-                modifier = Modifier.testTag("top_bar_capture_button"),
+                onClick = onTheaterClick,
+                highlighted = theaterActive,
+                modifier = Modifier.testTag("top_bar_theater_button"),
             ) {
-                if (isRecording) {
-                    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "rec")
-                    val pulse = infinite.animateFloat(
-                        initialValue = 0.45f,
-                        targetValue = 1f,
-                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(700),
-                            androidx.compose.animation.core.RepeatMode.Reverse,
-                        ),
-                        label = "recpulse",
-                    ).value
-                    Box(
-                        Modifier
-                            .size(15.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color(0xFFE5484D).copy(alpha = pulse)),
-                    )
-                } else {
-                    Icon(
-                        painter = androidx.compose.ui.res.painterResource(
-                            com.portalpad.app.R.drawable.ic_screenshot,
-                        ),
-                        contentDescription = "Screenshot external display (long-press to record)",
-                        tint = PhoneOnSurfaceMuted,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.Theaters,
+                    contentDescription = stringResource(com.portalpad.app.R.string.theater_mode_cd),
+                    tint = if (theaterActive) PhonePrimaryBright else PhoneOnSurfaceMuted,
+                    modifier = Modifier.size(22.dp),
+                )
             }
+            theaterMenuContent()
         }
 
         IconBubble(
@@ -185,7 +123,6 @@ private fun SegmentButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
     val bg = if (selected) PhonePrimary else Color.Transparent
     val fg = if (selected) PhoneOnSurface else PhoneOnSurfaceMuted
@@ -204,22 +141,17 @@ private fun SegmentButton(
             text = label,
             color = fg,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            // When recording, the timer beside the capture icon squeezes the tab
-            // row — shrink the label and keep it on one line so "Air Mouse" doesn't
-            // wrap or hit the button edge.
-            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             softWrap = false,
         )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun IconBubble(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
     highlighted: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -235,25 +167,17 @@ private fun IconBubble(
                 if (highlighted) {
                     Modifier.border(
                         1.dp,
-                        com.portalpad.app.ui.theme.PhonePrimaryBright.copy(alpha = 0.72f),
+                        PhonePrimaryBright.copy(alpha = 0.72f),
                         RoundedCornerShape(22.dp),
                     )
                 } else {
                     Modifier
                 },
             )
-            .combinedClickable(
-                onClick = {
-                    runCatching { com.portalpad.app.PortalPadApp.instance.injector.buzz(longPress = false) }
-                    onClick()
-                },
-                onLongClick = if (onLongClick != null) {
-                    {
-                        runCatching { com.portalpad.app.PortalPadApp.instance.injector.buzz(longPress = true) }
-                        onLongClick()
-                    }
-                } else null,
-            ),
+            .clickable {
+                runCatching { com.portalpad.app.PortalPadApp.instance.injector.buzz(longPress = false) }
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) { content() }
 }

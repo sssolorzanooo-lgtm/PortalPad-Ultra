@@ -192,29 +192,25 @@ data class TheaterZoomFrame(
 /**
  * Persisted Theater Seating mode state (experimental). Stored as JSON in [PreferencesRepository].
  *
- * - [featureEnabled]: toggled from Settings → Display mode (beta); swaps the Trackpad/AirMouse
- *   top-bar screenshot button for the Theater quick-menu button.
- * - [active]: true once the user selects one of the 6 theater rooms in the quick menu; false when
+ * The Theater quick-menu button is permanently available in the Trackpad / Air Mouse / Remote
+ * top bar.
+ * - [active]: true once the user selects one of the 6 rooms in the quick menu; false when
  *   "Regular Fullscreen (Off)" is selected.
  * - [roomId]: selected [TheaterRoom.id].
  * - [zoomPct]: zoom slider percentage in `[40..100]`, defaulting to `65` when picking a room.
  */
 @Serializable
 data class TheaterModeConfig(
-    val featureEnabled: Boolean = false,
+    val featureEnabled: Boolean = true,
     val active: Boolean = false,
     val roomId: String = TheaterRoom.RED_CARPET.id,
     val zoomPct: Int = DEFAULT_THEATER_ZOOM_PCT,
 ) {
     val room: TheaterRoom get() = TheaterRoom.fromId(roomId)
 
-    fun isFramingDisplay(): Boolean = featureEnabled && active && zoomPct < MAX_THEATER_ZOOM_PCT
+    fun isFramingDisplay(): Boolean = active && zoomPct < MAX_THEATER_ZOOM_PCT
 
     fun computeZoomFrame(): TheaterZoomFrame = room.computeZoomFrame(zoomPct)
-
-    fun withFeatureEnabled(enabled: Boolean): TheaterModeConfig =
-        if (enabled) copy(featureEnabled = true)
-        else copy(featureEnabled = false, active = false)
 
     fun withRoomSelected(selectedRoom: TheaterRoom): TheaterModeConfig {
         val nextZoom = if (!active || zoomPct >= MAX_THEATER_ZOOM_PCT) {
@@ -230,7 +226,7 @@ data class TheaterModeConfig(
         )
     }
 
-    fun withOff(): TheaterModeConfig = copy(active = false)
+    fun withOff(): TheaterModeConfig = copy(featureEnabled = true, active = false)
 
     fun withZoom(pct: Int): TheaterModeConfig = copy(
         featureEnabled = true,

@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -148,12 +147,21 @@ class TheaterModeTest {
     }
 
     @Test
-    fun theaterModeConfig_pickingRoomStartsAt65AndDisablingFeatureClearsActive() {
+    fun theaterModeConfig_isPermanentlyEnabledByDefaultAndStartsAt65() {
         val initial = TheaterModeConfig()
-        assertFalse(initial.featureEnabled)
+        assertTrue(initial.featureEnabled)
         assertFalse(initial.active)
         assertFalse(initial.isFramingDisplay())
         assertEquals(65, initial.zoomPct)
+
+        // Legacy configs stored with featureEnabled = false still frame when active
+        val legacyActive = TheaterModeConfig(
+            featureEnabled = false,
+            active = true,
+            roomId = TheaterRoom.IMAX_STARLIGHT.id,
+            zoomPct = 65,
+        )
+        assertTrue(legacyActive.isFramingDisplay())
 
         val picked = initial.withRoomSelected(TheaterRoom.VIP_LOUNGE)
         assertTrue(picked.featureEnabled)
@@ -177,12 +185,6 @@ class TheaterModeTest {
         val repicked = turnedOff.withRoomSelected(TheaterRoom.HOME_LIVING_DEN)
         assertTrue(repicked.isFramingDisplay())
         assertEquals(65, repicked.zoomPct)
-
-        // Turning off Display Mode toggle clears active room immediately
-        val disabledFeature = repicked.withFeatureEnabled(false)
-        assertFalse(disabledFeature.featureEnabled)
-        assertFalse(disabledFeature.active)
-        assertFalse(disabledFeature.isFramingDisplay())
     }
 
     @Test
@@ -192,7 +194,7 @@ class TheaterModeTest {
         prefs.clearAllForFactoryReset()
 
         val initial = prefs.theaterModeConfig.first()
-        assertFalse(initial.featureEnabled)
+        assertTrue(initial.featureEnabled)
         assertFalse(initial.active)
 
         val activeCfg = TheaterModeConfig(
@@ -214,54 +216,39 @@ class TheaterModeTest {
     }
 
     @Test
-    fun trackpadTopBar_replacesScreenshotAndRecordingCompletelyWhenTheaterModeEnabled() {
-        var theaterEnabled by mutableStateOf(false)
-        var screenshotClicks = 0
-        var recordStarts = 0
+    fun trackpadTopBar_permanentlyShowsTheaterButtonWithoutCaptureButtonAcrossAllModes() {
+        var mode by mutableStateOf(TrackpadViewMode.AIR_MOUSE)
         var theaterClicks = 0
 
         composeRule.setContent {
             PortalPadTheme {
                 TrackpadTopBar(
-                    mode = TrackpadViewMode.TRACKPAD,
-                    onSelectMode = {},
+                    mode = mode,
+                    onSelectMode = { mode = it },
                     onHideClick = {},
-                    onScreenshotClick = { screenshotClicks++ },
                     onSettingsClick = {},
-                    isRecording = theaterEnabled,
-                    recordingLabel = "0:05",
-                    onStartRecording = { recordStarts++ },
-                    theaterModeEnabled = theaterEnabled,
                     theaterActive = true,
                     onTheaterClick = { theaterClicks++ },
                 )
             }
         }
 
-        // Default (feature off): Screenshot/Record button is present and works
-        composeRule.onNodeWithTag("top_bar_capture_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("top_bar_theater_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("top_bar_capture_button").performClick()
-        composeRule.onNodeWithTag("top_bar_capture_button").performTouchInput { longClick() }
-        composeRule.waitForIdle()
-        assertEquals(1, screenshotClicks)
-        assertEquals(1, recordStarts)
-
-        // Toggle Theater Seating mode ON: screenshot/record & recording label vanish completely
-        theaterEnabled = true
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("top_bar_capture_button").assertDoesNotExist()
-        composeRule.onAllNodesWithText("0:05").fetchSemanticsNodes().let { nodes ->
-            assertTrue("Recording elapsed readout must be hidden", nodes.isEmpty())
+        listOf(
+            TrackpadViewMode.AIR_MOUSE,
+            TrackpadViewMode.TRACKPAD,
+            TrackpadViewMode.REMOTE,
+        ).forEach { targetMode ->
+            mode = targetMode
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("top_bar_capture_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("top_bar_theater_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("top_bar_settings_button").assertIsDisplayed()
         }
-        composeRule.onNodeWithTag("top_bar_theater_button").assertIsDisplayed()
+
         composeRule.onNodeWithTag("top_bar_theater_button").performClick()
         composeRule.onNodeWithTag("top_bar_theater_button").performTouchInput { longClick() }
         composeRule.waitForIdle()
-        // With onLongClick = null, long-pressing acts as a regular Theater tap and never starts recording
         assertEquals(2, theaterClicks)
-        assertEquals(1, screenshotClicks)
-        assertEquals(1, recordStarts)
     }
 
     @Test
