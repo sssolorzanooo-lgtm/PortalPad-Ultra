@@ -37,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -74,7 +73,7 @@ import kotlin.math.roundToInt
  * Floating popup menu anchored to the Trackpad top-bar Theater icon.
  * Styled as a sibling to [SideModeQuickButton]'s quick menu, offering:
  * - Regular Fullscreen (Off) toggle card
- * - 6 dark 1080p empty cinema room thumbnails in a 2×3 grid
+ * - 6 dark 4K empty cinema room thumbnails in a 2×3 grid
  * - Live screen zoom slider (40%..100%)
  */
 @Composable
@@ -232,7 +231,7 @@ fun TheaterModeQuickMenuCard(
             }
         }
 
-        // 2×3 Grid of 6 1080p dark empty theater rooms
+        // 2×3 Grid of 6 4K dark empty theater rooms
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = stringResource(R.string.theater_mode_rooms_label),
@@ -329,33 +328,21 @@ private fun TheaterRoomThumbnailCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            // Subtle preview glow outlining the dark cinema screen inside the 1080p room
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val left = room.screenLeft * size.width
-                val top = room.screenTop * size.height
-                val width = (room.screenRight - room.screenLeft) * size.width
-                val height = (room.screenBottom - room.screenTop) * size.height
-                val screenBrush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF9AC8FF).copy(alpha = 0.22f),
-                        Color(0xFF28466E).copy(alpha = 0.10f),
-                    ),
-                    center = Offset(left + width / 2f, top + height / 2f),
-                    radius = (width.coerceAtLeast(height) * 0.7f).coerceAtLeast(1f),
-                )
-                drawRoundRect(
-                    brush = screenBrush,
-                    topLeft = Offset(left, top),
-                    size = Size(width, height),
-                    cornerRadius = CornerRadius(1.5f, 1.5f),
-                )
-                drawRoundRect(
-                    color = if (selected) PhoneAccent else Color.White.copy(alpha = 0.35f),
-                    topLeft = Offset(left, top),
-                    size = Size(width, height),
-                    cornerRadius = CornerRadius(1.5f, 1.5f),
-                    style = Stroke(width = if (selected) 1.6f else 1f),
-                )
+            if (selected) {
+                // Subtle accent frame over the pitch-black cinema screen only when active
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val left = room.screenLeft * size.width
+                    val top = room.screenTop * size.height
+                    val width = (room.screenRight - room.screenLeft) * size.width
+                    val height = (room.screenBottom - room.screenTop) * size.height
+                    drawRoundRect(
+                        color = PhoneAccent.copy(alpha = 0.8f),
+                        topLeft = Offset(left, top),
+                        size = Size(width, height),
+                        cornerRadius = CornerRadius(1.5f, 1.5f),
+                        style = Stroke(width = 1.6f),
+                    )
+                }
             }
             if (selected) {
                 Icon(

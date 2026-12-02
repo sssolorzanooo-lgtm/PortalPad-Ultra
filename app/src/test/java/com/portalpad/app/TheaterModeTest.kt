@@ -46,7 +46,7 @@ class TheaterModeTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun theaterRoom_hasSix1080pDrawablesAndValidNormalizedScreenBounds() {
+    fun theaterRoom_hasSix4kDrawablesWithExact16by9BlackScreensAndNoWhiteOutline() {
         val context: Context = ApplicationProvider.getApplicationContext()
         assertEquals(6, TheaterRoom.entries.size)
 
@@ -56,13 +56,55 @@ class TheaterModeTest {
             assertTrue("screenTop < screenBottom for ${room.id}", room.screenTop in 0.1f..0.5f)
             assertTrue("screenBottom in bounds for ${room.id}", room.screenBottom in 0.3f..0.8f)
 
+            val rw = room.screenRight - room.screenLeft
+            val rh = room.screenBottom - room.screenTop
+            assertEquals(
+                "Normalized width and height must match for exact 16:9 fit in ${room.id}",
+                rw,
+                rh,
+                0.002f,
+            )
+
             val opts = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
                 inScaled = false
             }
             BitmapFactory.decodeResource(context.resources, room.drawableRes, opts)
-            assertEquals("Expected 1920px width for ${room.id}", 1920, opts.outWidth)
-            assertEquals("Expected 1080px height for ${room.id}", 1080, opts.outHeight)
+            assertEquals("Expected 3840px 4K width for ${room.id}", 3840, opts.outWidth)
+            assertEquals("Expected 2160px 4K height for ${room.id}", 2160, opts.outHeight)
+
+            // Decode real JPEG bytes on JVM and verify pure black interior + dark matte border (no white outline)
+            val img = context.resources.openRawResource(room.drawableRes).use { stream ->
+                javax.imageio.ImageIO.read(stream)
+            }
+            assertEquals(3840, img.width)
+            assertEquals(2160, img.height)
+
+            val x0 = (room.screenLeft * img.width).toInt()
+            val y0 = (room.screenTop * img.height).toInt()
+            val x1 = (room.screenRight * img.width).toInt()
+            val y1 = (room.screenBottom * img.height).toInt()
+
+            var maxEdgeChannel = 0
+            // Sample perimeter points along all 4 screen edges and 4px outside
+            for (x in x0..x1 step 16) {
+                for (y in listOf(y0 - 2, y0, y0 + 2, y1 - 2, y1, y1 + 2)) {
+                    val rgb = img.getRGB(x.coerceIn(0, img.width - 1), y.coerceIn(0, img.height - 1))
+                    val m = maxOf((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF)
+                    if (m > maxEdgeChannel) maxEdgeChannel = m
+                }
+            }
+            for (y in y0..y1 step 16) {
+                for (x in listOf(x0 - 2, x0, x0 + 2, x1 - 2, x1, x1 + 2)) {
+                    val rgb = img.getRGB(x.coerceIn(0, img.width - 1), y.coerceIn(0, img.height - 1))
+                    val m = maxOf((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF)
+                    if (m > maxEdgeChannel) maxEdgeChannel = m
+                }
+            }
+            assertTrue(
+                "Expected no white outline around screen perimeter for ${room.id}, found maxChannel=$maxEdgeChannel",
+                maxEdgeChannel <= 25,
+            )
         }
     }
 

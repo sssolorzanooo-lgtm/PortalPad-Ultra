@@ -28,26 +28,64 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # 3. Set up Android SDK
+      # 3. Free runner disk space before installing large Android SDK/NDK packages
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup || true
+          df -h
+
+      # 4. Set up Android SDK
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
 
-      # 4. Accept Android SDK licenses
+      # 5. Accept Android SDK licenses
       - name: Accept Android SDK licenses
         run: |
-          yes | sdkmanager --licenses || true
+          yes | sdkmanager --licenses >/dev/null || true
 
-      # 5. Install required Android SDK components
+      # 6. Install required Android SDK, NDK and CMake with retries and clean fallback
       - name: Install Android SDK, NDK and CMake
         run: |
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-36.1" \
-            "build-tools;36.0.0" \
-            "cmake;3.22.1" \
-            "ndk;28.2.13676358"
+          set -eu
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ -d "$SDK_ROOT/ndk" ]; then
+            find "$SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 ! -name '28.2.13676358' -exec rm -rf {} + || true
+          fi
+
+          install_pkg() {
+            pkg="$1"
+            for attempt in 1 2 3; do
+              rm -rf "$SDK_ROOT/.temp" "$SDK_ROOT/.downloadIntermediates"
+              if printf 'y\n%.0s' $(seq 1 20) | sdkmanager "$pkg"; then
+                return 0
+              fi
+              echo "Attempt $attempt failed for $pkg; cleaning temp cache and retrying..."
+              sleep $((attempt * 5))
+            done
+            return 1
+          }
+
+          install_pkg "platforms;android-36.1"
+          install_pkg "build-tools;36.0.0"
+          install_pkg "cmake;3.22.1"
+
+          if [ ! -d "$SDK_ROOT/ndk/28.2.13676358" ]; then
+            if ! install_pkg "ndk;28.2.13676358"; then
+              echo "sdkmanager failed to unpack NDK 28.2.13676358; downloading android-ndk-r28c-linux.zip directly..."
+              rm -rf "$SDK_ROOT/.temp" "$SDK_ROOT/.downloadIntermediates" "$SDK_ROOT/ndk/28.2.13676358"
+              TMP_NDK_DIR="$(mktemp -d)"
+              curl -fL --retry 5 --retry-delay 5 --retry-all-errors \
+                -o "$TMP_NDK_DIR/ndk.zip" \
+                "https://dl.google.com/android/repository/android-ndk-r28c-linux.zip"
+              unzip -q "$TMP_NDK_DIR/ndk.zip" -d "$TMP_NDK_DIR/extracted"
+              mkdir -p "$SDK_ROOT/ndk"
+              mv "$TMP_NDK_DIR/extracted/android-ndk-r28c" "$SDK_ROOT/ndk/28.2.13676358"
+              rm -rf "$TMP_NDK_DIR"
+            fi
+          fi
+          df -h
 
       # 6. Set up Gradle
       - name: Set up Gradle

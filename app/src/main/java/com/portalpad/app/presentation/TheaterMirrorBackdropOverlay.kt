@@ -24,7 +24,7 @@ import com.portalpad.app.data.TheaterZoomFrame
  * DRM-safe System Mirror mode is active alongside Theater Seating mode.
  *
  * The mirrored VirtualDisplay projects into [screenRect], and this window draws
- * the zoomed 1080p dark theater room around [screenRect] while clipping out the
+ * the zoomed 4K dark theater room around [screenRect] while clipping out the
  * interior screen rectangle so live video shines cleanly through.
  */
 class TheaterMirrorBackdropOverlay(
@@ -113,15 +113,36 @@ class TheaterMirrorBackdropOverlay(
         fun update(drawableRes: Int, frame: TheaterZoomFrame, dstScreen: Rect) {
             if (currentResId != drawableRes || bitmap == null) {
                 bitmap?.recycle()
-                bitmap = runCatching {
-                    val opts = BitmapFactory.Options().apply { inScaled = false }
-                    BitmapFactory.decodeResource(resources, drawableRes, opts)
-                }.getOrNull()
+                bitmap = decodeTheaterBitmap(drawableRes)
                 currentResId = drawableRes
             }
             zoomFrame = frame
             screenRect.set(dstScreen)
             invalidate()
+        }
+
+        private fun decodeTheaterBitmap(drawableRes: Int): Bitmap? {
+            val opts = BitmapFactory.Options().apply {
+                inScaled = false
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            return try {
+                BitmapFactory.decodeResource(resources, drawableRes, opts)
+            } catch (_: OutOfMemoryError) {
+                runCatching {
+                    BitmapFactory.decodeResource(
+                        resources,
+                        drawableRes,
+                        BitmapFactory.Options().apply {
+                            inScaled = false
+                            inSampleSize = 2
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        },
+                    )
+                }.getOrNull()
+            } catch (_: Throwable) {
+                null
+            }
         }
 
         fun releaseBitmap() {

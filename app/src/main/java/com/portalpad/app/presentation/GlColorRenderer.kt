@@ -73,12 +73,13 @@ class GlColorRenderer(
     private var uGamma = 0
     private var uTexture = 0
 
-    // Optional experimental Theater Seating backdrop pass (2D 1080p texture drawn behind VD quad).
+    // Optional experimental Theater Seating backdrop pass (4K 2D texture drawn behind VD quad).
     private var theaterProgram = 0
     private var theaterTexId = 0
     private var theaterAPos = 0
     private var theaterATex = 0
     private var theaterUTexture = 0
+    private var maxGlTextureSize = 4096
     private var loadedTheaterResId = 0
     @Volatile private var theaterFrame: TheaterZoomFrame? = null
     private lateinit var theaterQuadBuf: FloatBuffer
@@ -179,8 +180,9 @@ class GlColorRenderer(
 
     /**
      * Enables or clears the experimental Theater Seating backdrop + locked screen quad.
-     * When [drawableRes] and [frame] are non-null, decodes/uploads the 1080p theater room
-     * texture once on the GL thread and frames the live VD screen inside [frame].
+     * When [drawableRes] and [frame] are non-null, decodes/uploads the 4K theater room
+     * texture once on the GL thread (downsampling only if GPU `GL_MAX_TEXTURE_SIZE` is
+     * smaller than the image) and frames the live VD screen inside [frame].
      */
     fun setTheaterFrame(
         drawableRes: Int?,
@@ -199,7 +201,23 @@ class GlColorRenderer(
             }
             if (loadedTheaterResId != drawableRes && theaterTexId != 0) {
                 runCatching {
-                    val opts = BitmapFactory.Options().apply { inScaled = false }
+                    val boundsOpts = BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                        inScaled = false
+                    }
+                    BitmapFactory.decodeResource(resources, drawableRes, boundsOpts)
+                    var sampleSize = 1
+                    val limit = maxGlTextureSize.coerceAtLeast(1024)
+                    while ((boundsOpts.outWidth / sampleSize) > limit ||
+                        (boundsOpts.outHeight / sampleSize) > limit
+                    ) {
+                        sampleSize *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply {
+                        inScaled = false
+                        inSampleSize = sampleSize
+                        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                    }
                     val bmp = BitmapFactory.decodeResource(resources, drawableRes, opts)
                     if (bmp != null) {
                         try {
@@ -547,6 +565,12 @@ class GlColorRenderer(
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+
+        val maxTex = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxTex, 0)
+        if (maxTex[0] > 0) {
+            maxGlTextureSize = maxTex[0]
+        }
 
         theaterProgram = buildProgram(THEATER_VERTEX_SHADER, THEATER_FRAGMENT_SHADER)
         theaterAPos = GLES20.glGetAttribLocation(theaterProgram, "aPosition")
