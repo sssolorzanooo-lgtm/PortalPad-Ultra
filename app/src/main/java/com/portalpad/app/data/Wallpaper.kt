@@ -27,6 +27,7 @@ enum class Wallpaper(
     val category: WallpaperCategory,
 ) {
     NONE("none", null, "None (black)", WallpaperCategory.UNIVERSAL),
+    ALL_BLACK("all_black", null, "All Black", WallpaperCategory.UNIVERSAL),
     CUSTOM("custom", null, "Custom Image", WallpaperCategory.UNIVERSAL),
     SUBZERO_ORBIT("subzero_orbit", R.drawable.wp_subzero_orbit, "Sub-Zero Orbit", WallpaperCategory.STANDARD),
     DARK_NEBULA_CITADEL("dark_nebula_citadel", R.drawable.wp_dark_nebula_citadel, "Dark Nebula Citadel", WallpaperCategory.STANDARD),
@@ -47,7 +48,7 @@ enum class Wallpaper(
 
     companion object {
         /** Default backdrop on a standard (16:9) canvas. */
-        val DEFAULT = SUBZERO_ORBIT
+        val DEFAULT = OBSIDIAN_RUBY_COSMOS
 
         /** Default backdrop on an ultrawide canvas — a native ultrawide image so a
          *  fresh 32:9 setup doesn't open on a cropped 16:9 default. */

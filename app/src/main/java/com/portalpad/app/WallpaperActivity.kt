@@ -1,26 +1,60 @@
 package com.portalpad.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.portalpad.app.data.ClockTimeFormat
+import com.portalpad.app.data.DockConfig
+import com.portalpad.app.data.PreferencesRepository
 import com.portalpad.app.data.Wallpaper
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Full-screen "home backdrop" shown on the EXTERNAL DISPLAY when it would
@@ -162,6 +196,14 @@ class WallpaperActivity : ComponentActivity() {
         val initialCustomPath = runCatching {
             kotlinx.coroutines.runBlocking { app.prefs.customWallpaperPath.first() }
         }.getOrNull()
+        val initialClockEnabled = runCatching {
+            kotlinx.coroutines.runBlocking {
+                app.prefs.bool(PreferencesRepository.Keys.WALLPAPER_CLOCK_ENABLED, default = true).first()
+            }
+        }.getOrDefault(true)
+        val initialDockConfig = runCatching {
+            kotlinx.coroutines.runBlocking { app.prefs.dockConfig.first() }
+        }.getOrDefault(DockConfig())
         setContent {
             // LIVE canvas classification, keyed on the configuration: a
             // resolution switch resizes the VD IN PLACE and (per the manifest's
@@ -185,6 +227,11 @@ class WallpaperActivity : ComponentActivity() {
                 app.prefs.homeWallpaperRaw(canvasUltrawideLive)
             }.collectAsState(initial = initialRaw)
             val customPath by app.prefs.customWallpaperPath.collectAsState(initial = initialCustomPath)
+            val clockEnabled by app.prefs.bool(
+                PreferencesRepository.Keys.WALLPAPER_CLOCK_ENABLED,
+                default = true,
+            ).collectAsState(initial = initialClockEnabled)
+            val dockConfig by app.prefs.dockConfig.collectAsState(initial = initialDockConfig)
             val wallpaper = raw ?: Wallpaper.effectiveDefault(canvasUltrawideLive)
             // GREY-BACKDROP FIX: on a freshly (re)created VD (e.g. replug) the first
             // presented frame can be the grey window background before the wallpaper
@@ -233,9 +280,113 @@ class WallpaperActivity : ComponentActivity() {
                             contentScale = ContentScale.Crop,
                         )
                     }
-                    // NONE (or CUSTOM with no path) → black background above.
+                    // NONE / ALL_BLACK (or CUSTOM with no path) → black background above.
                 }
                 }
+                WallpaperClockOverlay(
+                    visible = clockEnabled,
+                    timeFormat = dockConfig.clockTimeFormat,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun WallpaperClockOverlay(
+        visible: Boolean,
+        timeFormat: ClockTimeFormat,
+        modifier: Modifier = Modifier,
+    ) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
+            modifier = modifier,
+        ) {
+            val ctx = LocalContext.current
+            var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+
+            LaunchedEffect(Unit) {
+                while (true) {
+                    val current = System.currentTimeMillis()
+                    nowMillis = current
+                    val msToNextMinute = 60_000L - (current % 60_000L)
+                    delay(msToNextMinute.coerceAtLeast(1_000L))
+                }
+            }
+
+            DisposableEffect(ctx) {
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_TIME_TICK)
+                    addAction(Intent.ACTION_TIME_CHANGED)
+                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                }
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        nowMillis = System.currentTimeMillis()
+                    }
+                }
+                runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        ctx.registerReceiver(receiver, filter)
+                    }
+                }
+                onDispose {
+                    runCatching { ctx.unregisterReceiver(receiver) }
+                }
+            }
+
+            val is24Hour = when (timeFormat) {
+                ClockTimeFormat.H24 -> true
+                ClockTimeFormat.H12 -> false
+                ClockTimeFormat.AUTO -> android.text.format.DateFormat.is24HourFormat(ctx)
+            }
+            val timeText = remember(nowMillis / 60_000L, is24Hour) {
+                formatClockTime(nowMillis, is24Hour)
+            }
+            val dateText = remember(nowMillis / 60_000L) {
+                formatClockDate(nowMillis)
+            }
+
+            Column(
+                modifier = Modifier.padding(start = 32.dp, top = 28.dp),
+            ) {
+                Text(
+                    text = timeText,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 54.sp,
+                    fontWeight = FontWeight.Light,
+                    fontFamily = FontFamily.SansSerif,
+                    letterSpacing = (-1.2).sp,
+                    style = TextStyle(
+                        fontFeatureSettings = "tnum",
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.36f),
+                            offset = Offset(0f, 2f),
+                            blurRadius = 14f,
+                        ),
+                    ),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = dateText,
+                    color = Color.White.copy(alpha = 0.56f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.SansSerif,
+                    letterSpacing = 0.5.sp,
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.32f),
+                            offset = Offset(0f, 1.5f),
+                            blurRadius = 10f,
+                        ),
+                    ),
+                )
             }
         }
     }
@@ -396,6 +547,19 @@ class WallpaperActivity : ComponentActivity() {
             inputOnlyMode: Boolean,
             reconnectPromptActive: Boolean,
         ): Boolean = !onDefaultDisplay && !inputOnlyMode && !reconnectPromptActive
+
+        internal fun formatClockTime(
+            nowMillis: Long,
+            is24Hour: Boolean,
+            locale: Locale = Locale.getDefault(),
+        ): String = SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm a", locale)
+            .format(Date(nowMillis))
+
+        internal fun formatClockDate(
+            nowMillis: Long,
+            locale: Locale = Locale.getDefault(),
+        ): String = SimpleDateFormat("EEE, MMM d", locale)
+            .format(Date(nowMillis))
 
         /** Finish the backdrop activity if it's currently showing. Called on
          *  external-display disconnect so the orphaned task can't migrate to the

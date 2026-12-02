@@ -44,6 +44,7 @@ class PreferencesRepository(private val context: Context) {
         val HOME_WALLPAPER_STD = stringPreferencesKey("home_wallpaper_std") // standard-canvas pick
         val HOME_WALLPAPER_UW = stringPreferencesKey("home_wallpaper_uw")   // ultrawide-canvas pick
         val CUSTOM_WALLPAPER_PATH = stringPreferencesKey("custom_wallpaper_path")  // file path of user-picked image
+        val WALLPAPER_CLOCK_ENABLED = booleanPreferencesKey("wallpaper_clock_enabled") // translucent top-left clock (default true)
         val INPUT_MODE = stringPreferencesKey("input_mode")            // "trackpad" or "air_mouse"
         val ACCESS_MODE = stringPreferencesKey("access_mode")          // "none" | "shizuku" | "root"
         val DISPLAY_GLASSES_MODE = booleanPreferencesKey("display_glasses_mode")  // wrap external display in virtual display
@@ -714,6 +715,7 @@ class PreferencesRepository(private val context: Context) {
             p.remove(Keys.HOME_WALLPAPER_STD)
             p.remove(Keys.HOME_WALLPAPER_UW)
             p.remove(Keys.HOME_WALLPAPER)
+            p.remove(Keys.WALLPAPER_CLOCK_ENABLED)
         }
     }
 

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Info
@@ -510,6 +511,10 @@ private fun WallpaperPickerPage() {
     val uwRaw by app.prefs.homeWallpaperRaw(true).collectAsState(initial = null)
     val current = (if (ultra) uwRaw else stdRaw) ?: com.portalpad.app.data.Wallpaper.effectiveDefault(ultra)
     val customPath by app.prefs.customWallpaperPath.collectAsState(initial = null)
+    val clockEnabled by app.prefs.bool(
+        PreferencesRepository.Keys.WALLPAPER_CLOCK_ENABLED,
+        default = true,
+    ).collectAsState(initial = true)
 
     // Photo picker — copies the chosen image into app-private storage (robust
     // against the gallery URI later becoming invalid), saves the path, and
@@ -667,6 +672,69 @@ private fun WallpaperPickerPage() {
                 .fillMaxSize()
                 .verticalScroll(gridScroll),
         ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PhoneSurface)
+                    .border(1.dp, PhoneSurfaceElevated, RoundedCornerShape(14.dp))
+                    .clickable {
+                        app.injector.buzz(longPress = false)
+                        scope.launch {
+                            app.prefs.setBool(
+                                PreferencesRepository.Keys.WALLPAPER_CLOCK_ENABLED,
+                                !clockEnabled,
+                            )
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("wallpaper_clock_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = null,
+                    tint = PhoneAccent,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Show clock on wallpaper",
+                        color = PhoneOnSurface,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        "Blended time and date in top-left corner",
+                        color = PhoneOnSurfaceMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = clockEnabled,
+                    onCheckedChange = { enabled ->
+                        app.injector.buzz(longPress = false)
+                        scope.launch {
+                            app.prefs.setBool(
+                                PreferencesRepository.Keys.WALLPAPER_CLOCK_ENABLED,
+                                enabled,
+                            )
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = PhonePrimary,
+                        checkedThumbColor = PhonePrimaryBright,
+                        uncheckedTrackColor = PhoneSurfaceElevated,
+                        uncheckedThumbColor = PhoneOnSurfaceDim,
+                    ),
+                )
+            }
         androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -677,7 +745,7 @@ private fun WallpaperPickerPage() {
                 // an image (choice (a) — hidden until picked).
                 if (wp == com.portalpad.app.data.Wallpaper.CUSTOM && customPath == null) return@forEach
                 // Category filter: show this tab's wallpapers plus the universal
-                // ones (None, Custom) which fit any canvas.
+                // ones (None, All Black, Custom) which fit any canvas.
                 if (wp.category != com.portalpad.app.data.WallpaperCategory.UNIVERSAL &&
                     wp.category != selectedCategory) return@forEach
                 val selected = wp == current
@@ -698,7 +766,8 @@ private fun WallpaperPickerPage() {
                             .clickable {
                                 app.injector.buzz(longPress = false)
                                 scope.launch { app.prefs.setHomeWallpaper(ultra, wp) }
-                            },
+                            }
+                            .testTag("wallpaper_tile_${wp.key}"),
                         contentAlignment = Alignment.Center,
                     ) {
                         val res = wp.drawableRes
@@ -735,6 +804,9 @@ private fun WallpaperPickerPage() {
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 )
                             }
+                            wp == com.portalpad.app.data.Wallpaper.ALL_BLACK -> {
+                                Box(Modifier.fillMaxSize().background(Color.Black))
+                            }
                             else -> {
                                 Text("None", color = PhoneOnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
                             }
@@ -769,6 +841,7 @@ private fun WallpaperPickerPage() {
                     }
                 }
             }
+        }
         }
         } // end inner scrolling grid
         // Thin scrollbar on the right edge — only paints when the grid overflows

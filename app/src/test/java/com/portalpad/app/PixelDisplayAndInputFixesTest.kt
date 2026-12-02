@@ -285,6 +285,39 @@ class PixelDisplayAndInputFixesTest {
     }
 
     @Test
+    fun wallpaperCatalog_obsidianRubyCosmosIsDefault_andAllBlackIsAvailable() {
+        assertEquals(
+            com.portalpad.app.data.Wallpaper.OBSIDIAN_RUBY_COSMOS,
+            com.portalpad.app.data.Wallpaper.DEFAULT,
+        )
+        assertEquals(
+            com.portalpad.app.data.Wallpaper.OBSIDIAN_RUBY_COSMOS,
+            com.portalpad.app.data.Wallpaper.effectiveDefault(ultrawide = false),
+        )
+        assertEquals(
+            com.portalpad.app.data.Wallpaper.ALL_BLACK,
+            com.portalpad.app.data.Wallpaper.byKey("all_black"),
+        )
+        assertEquals(
+            com.portalpad.app.data.WallpaperCategory.UNIVERSAL,
+            com.portalpad.app.data.Wallpaper.ALL_BLACK.category,
+        )
+        assertEquals(null, com.portalpad.app.data.Wallpaper.ALL_BLACK.drawableRes)
+    }
+
+    @Test
+    fun wallpaperActivity_formatClockTimeAndDate_formats12hAnd24hCleanly() {
+        val cal = java.util.Calendar.getInstance(java.util.Locale.US).apply {
+            set(2026, java.util.Calendar.DECEMBER, 2, 15, 7, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val ts = cal.timeInMillis
+        assertEquals("3:07 PM", WallpaperActivity.formatClockTime(ts, is24Hour = false, locale = java.util.Locale.US))
+        assertEquals("15:07", WallpaperActivity.formatClockTime(ts, is24Hour = true, locale = java.util.Locale.US))
+        assertEquals("Wed, Dec 2", WallpaperActivity.formatClockDate(ts, locale = java.util.Locale.US))
+    }
+
+    @Test
     fun inputInjector_computeMouseWheelNotches_scalesAndFiltersDeadband() {
         assertEquals(1f, InputInjector.computeMouseWheelNotches(36f), 0.001f)
         assertEquals(-2f, InputInjector.computeMouseWheelNotches(-72f), 0.001f)
