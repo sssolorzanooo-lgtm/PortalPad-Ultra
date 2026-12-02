@@ -55,6 +55,7 @@ class PreferencesRepository(private val context: Context) {
         val FOLDER_WINDOW_CONFIG = stringPreferencesKey("folder_window_config") // JSON FolderWindowConfig
         val WIDGET_OVERLAY_CONFIG = stringPreferencesKey("widget_overlay_config") // JSON WidgetOverlayConfig
         val SIDE_MODE_CONFIG = stringPreferencesKey("side_mode_config") // JSON SideModeConfig (per-interface)
+        val THEATER_MODE_CONFIG = stringPreferencesKey("theater_mode_config") // JSON TheaterModeConfig (experimental)
         val DISPLAY_DPI = intPreferencesKey("display_dpi")             // 0 = use 213 default
         val SHIZUKU_AUTH_KEY = stringPreferencesKey("shizuku_auth_key") // Shizuku automation 'auth' Extras value
         // Aspect ratio override for the virtual display. "AUTO" (or empty) =
@@ -847,6 +848,13 @@ class PreferencesRepository(private val context: Context) {
         } ?: SideModeConfig()
     }
 
+    /** Theater Seating Mode (experimental) configuration. */
+    val theaterModeConfig: Flow<TheaterModeConfig> = context.dataStore.data.map { p ->
+        p[Keys.THEATER_MODE_CONFIG]?.let {
+            runCatching { json.decodeFromString<TheaterModeConfig>(it) }.getOrNull()
+        } ?: TheaterModeConfig()
+    }
+
     /** True while the last-selected interface was Remote (written by TrackpadActivity). */
     val lastModeWasRemote: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.LAST_MODE_WAS_REMOTE] ?: false }
@@ -1105,6 +1113,18 @@ class PreferencesRepository(private val context: Context) {
         val current = runCatching { json.decodeFromString<SideModeConfig>(raw) }.getOrNull() ?: return@edit
         if (current.anyEnabled()) {
             p[Keys.SIDE_MODE_CONFIG] = json.encodeToString(current.withAllDisabled())
+        }
+    }
+
+    suspend fun setTheaterModeConfig(c: TheaterModeConfig) = context.dataStore.edit {
+        it[Keys.THEATER_MODE_CONFIG] = json.encodeToString(c)
+    }
+
+    suspend fun disableActiveTheaterRoom() = context.dataStore.edit { p ->
+        val raw = p[Keys.THEATER_MODE_CONFIG] ?: return@edit
+        val current = runCatching { json.decodeFromString<TheaterModeConfig>(raw) }.getOrNull() ?: return@edit
+        if (current.active) {
+            p[Keys.THEATER_MODE_CONFIG] = json.encodeToString(current.withOff())
         }
     }
 

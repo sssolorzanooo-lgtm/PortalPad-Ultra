@@ -229,13 +229,35 @@ class VirtualDisplayMirror(
                             GlColorRenderer.gammaOf(v),
                         )
                     }
-                    // Apply the persisted screen-size (centers the VD frame).
-                    val pct = runCatching {
-                        kotlinx.coroutines.runBlocking {
-                            com.portalpad.app.PortalPadApp.instance.prefs.screenSizePct.first()
+                    // Apply the persisted framing transform (Theater -> Side Mode -> centered Screen size).
+                    val prefs = com.portalpad.app.PortalPadApp.instance.prefs
+                    val theaterCfg = runCatching {
+                        kotlinx.coroutines.runBlocking { prefs.theaterModeConfig.first() }
+                    }.getOrNull()
+                    if (theaterCfg != null && theaterCfg.isFramingDisplay()) {
+                        r.setTheaterFrame(
+                            theaterCfg.room.drawableRes,
+                            theaterCfg.computeZoomFrame(),
+                            displayContext.resources,
+                        )
+                    } else {
+                        val sideCfg = runCatching {
+                            kotlinx.coroutines.runBlocking { prefs.sideModeConfig.first() }
+                        }.getOrNull()
+                        val sideIface = runCatching {
+                            kotlinx.coroutines.runBlocking { prefs.activeSideInterface.first() }
+                        }.getOrNull()
+                        val si = if (sideCfg != null && sideIface != null) sideCfg.forInterface(sideIface) else null
+                        if (si != null && si.enabled) {
+                            val (s, ox, oy) = si.computeScreenTransform()
+                            r.setScreenTransform(s, ox, oy)
+                        } else {
+                            val pct = runCatching {
+                                kotlinx.coroutines.runBlocking { prefs.screenSizePct.first() }
+                            }.getOrDefault(100).coerceIn(50, 100)
+                            r.setScreenScale(pct / 100f)
                         }
-                    }.getOrDefault(100).coerceIn(50, 100)
-                    r.setScreenScale(pct / 100f)
+                    }
                     glRenderer = r
                     r.inputSurface
                 } else {
@@ -518,6 +540,18 @@ class VirtualDisplayMirror(
     fun setScreenTransform(scale: Float, offsetX: Float, offsetY: Float): Boolean {
         val r = glRenderer ?: return false
         return runCatching { r.setScreenTransform(scale, offsetX, offsetY); true }.getOrDefault(false)
+    }
+
+    /** Theater Seating backdrop + locked screen quad. Needs the GL pipeline active. */
+    fun setTheaterTransform(
+        drawableRes: Int?,
+        frame: com.portalpad.app.data.TheaterZoomFrame?,
+    ): Boolean {
+        val r = glRenderer ?: return false
+        return runCatching {
+            r.setTheaterFrame(drawableRes, frame, displayContext.resources)
+            true
+        }.getOrDefault(false)
     }
 
     /** Suppress/restore the parented performance HUD while the widget overlay

@@ -8480,6 +8480,7 @@ fun DisplaySubpage(onBack: () -> Unit) {
                             enabled = connected,
                             onCheckedChange = { on ->
                                 scope.launch {
+                                    if (on) app.prefs.disableActiveTheaterRoom()
                                     app.prefs.setSideModeConfig(
                                         sideCfg.withInterface(activeIface, si.copy(enabled = on)),
                                     )
@@ -8564,6 +8565,7 @@ fun DisplaySubpage(onBack: () -> Unit) {
                             value = cornerSize.toFloat().coerceIn(40f, 90f),
                             onValueChange = { v ->
                                 scope.launch {
+                                    app.prefs.disableActiveTheaterRoom()
                                     app.prefs.setSideModeConfig(
                                         sideCfg.withInterface(activeIface, si.withSize(si.corner, v.toInt())),
                                     )
@@ -10445,6 +10447,53 @@ private fun DisplayTab(
                 color = PhoneDanger,
                 style = MaterialTheme.typography.bodySmall,
             )
+            HorizontalDivider(
+                color = PhonePrimaryDim.copy(alpha = 0.45f),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            run {
+                val theaterCfg by prefs.theaterModeConfig
+                    .collectAsState(initial = com.portalpad.app.data.TheaterModeConfig())
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            androidx.compose.ui.res.stringResource(com.portalpad.app.R.string.theater_mode_toggle_label),
+                            color = PhoneOnSurface,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            androidx.compose.ui.res.stringResource(com.portalpad.app.R.string.theater_mode_toggle_desc),
+                            color = PhoneOnSurfaceMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            leadInBold("Default: Off"),
+                            color = PhoneOnSurfaceDim,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(
+                        checked = theaterCfg.featureEnabled,
+                        modifier = Modifier.testTag("display_mode_theater_seating_toggle"),
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                prefs.setTheaterModeConfig(theaterCfg.withFeatureEnabled(enabled))
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = PhonePrimary,
+                            checkedThumbColor = PhonePrimaryBright,
+                            uncheckedTrackColor = PhoneSurfaceElevated,
+                            uncheckedThumbColor = PhoneOnSurfaceDim,
+                        ),
+                    )
+                }
+            }
             HorizontalDivider(
                 color = PhonePrimaryDim.copy(alpha = 0.45f),
                 modifier = Modifier.padding(vertical = 4.dp),

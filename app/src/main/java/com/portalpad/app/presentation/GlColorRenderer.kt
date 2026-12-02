@@ -1,5 +1,6 @@
 package com.portalpad.app.presentation
 
+import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -9,10 +10,12 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import android.opengl.GLUtils
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
+import com.portalpad.app.data.TheaterZoomFrame
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -70,6 +73,17 @@ class GlColorRenderer(
     private var uGamma = 0
     private var uTexture = 0
 
+    // Optional experimental Theater Seating backdrop pass (2D 1080p texture drawn behind VD quad).
+    private var theaterProgram = 0
+    private var theaterTexId = 0
+    private var theaterAPos = 0
+    private var theaterATex = 0
+    private var theaterUTexture = 0
+    private var loadedTheaterResId = 0
+    @Volatile private var theaterFrame: TheaterZoomFrame? = null
+    private lateinit var theaterQuadBuf: FloatBuffer
+    private var cachedTheaterFrame: TheaterZoomFrame? = null
+
     @Volatile private var surfaceTexture: SurfaceTexture? = null
     @Volatile var inputSurface: Surface? = null
         private set
@@ -101,6 +115,7 @@ class GlColorRenderer(
     @Volatile private var offY = 0f
     private var offXInBuf = 0f
     private var offYInBuf = 0f
+    private var wasTheaterInBuf = false
 
     /** Set up EGL + GL on the render thread. Returns true on success. */
     fun start(): Boolean {
@@ -150,11 +165,57 @@ class GlColorRenderer(
         val c = scale.coerceIn(0.1f, 1f)
         val ox = offsetX.coerceIn(-1f, 1f)
         val oy = offsetY.coerceIn(-1f, 1f)
-        if (c != screenScale || ox != offX || oy != offY) {
+        val hadTheater = theaterFrame != null
+        if (hadTheater) {
+            theaterFrame = null
+        }
+        if (hadTheater || c != screenScale || ox != offX || oy != offY) {
             screenScale = c
             offX = ox
             offY = oy
             requestDraw()
+        }
+    }
+
+    /**
+     * Enables or clears the experimental Theater Seating backdrop + locked screen quad.
+     * When [drawableRes] and [frame] are non-null, decodes/uploads the 1080p theater room
+     * texture once on the GL thread and frames the live VD screen inside [frame].
+     */
+    fun setTheaterFrame(
+        drawableRes: Int?,
+        frame: TheaterZoomFrame?,
+        resources: android.content.res.Resources?,
+    ) {
+        if (released) return
+        handler.post {
+            if (released) return@post
+            if (drawableRes == null || frame == null || resources == null) {
+                if (theaterFrame != null) {
+                    theaterFrame = null
+                    drawFrame()
+                }
+                return@post
+            }
+            if (loadedTheaterResId != drawableRes && theaterTexId != 0) {
+                runCatching {
+                    val opts = BitmapFactory.Options().apply { inScaled = false }
+                    val bmp = BitmapFactory.decodeResource(resources, drawableRes, opts)
+                    if (bmp != null) {
+                        try {
+                            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, theaterTexId)
+                            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+                            loadedTheaterResId = drawableRes
+                        } finally {
+                            bmp.recycle()
+                        }
+                    }
+                }.onFailure {
+                    Log.w(TAG, "Failed uploading theater backdrop res=$drawableRes", it)
+                }
+            }
+            theaterFrame = frame
+            drawFrame()
         }
     }
 
@@ -212,11 +273,37 @@ class GlColorRenderer(
     }
 
 
-    /** Rebuild the quad's clip-space positions when [screenScale] changed. Runs
-     *  on the GL thread (called from drawQuad). UV (offsets 2,3) stays 0..1 so the
-     *  full VD frame is sampled; only the position shrinks toward the center. */
-    private fun ensureQuadScale() {
-        if (scaleInBuf == screenScale && offXInBuf == offX && offYInBuf == offY) return
+    /** Rebuild the quad's clip-space positions when [screenScale], Side Mode offsets,
+     *  or [theaterFrame] changed. Runs on the GL thread (called from drawQuad). */
+    private fun ensureQuadBuffers(tf: TheaterZoomFrame?) {
+        if (tf != null) {
+            if (cachedTheaterFrame != tf || !wasTheaterInBuf) {
+                val roomVertices = floatArrayOf(
+                    -1f, -1f, tf.roomUvLeft, tf.roomUvBottom,
+                    1f, -1f, tf.roomUvRight, tf.roomUvBottom,
+                    -1f, 1f, tf.roomUvLeft, tf.roomUvTop,
+                    1f, 1f, tf.roomUvRight, tf.roomUvTop,
+                )
+                theaterQuadBuf.clear()
+                theaterQuadBuf.put(roomVertices)
+                theaterQuadBuf.position(0)
+
+                val screenVertices = floatArrayOf(
+                    tf.screenNdcLeft, tf.screenNdcBottom, 0f, 0f,
+                    tf.screenNdcRight, tf.screenNdcBottom, 1f, 0f,
+                    tf.screenNdcLeft, tf.screenNdcTop, 0f, 1f,
+                    tf.screenNdcRight, tf.screenNdcTop, 1f, 1f,
+                )
+                quadBuf.clear()
+                quadBuf.put(screenVertices)
+                quadBuf.position(0)
+
+                cachedTheaterFrame = tf
+                wasTheaterInBuf = true
+            }
+            return
+        }
+        if (!wasTheaterInBuf && scaleInBuf == screenScale && offXInBuf == offX && offYInBuf == offY) return
         val s = screenScale
         val ox = offX
         val oy = offY
@@ -232,15 +319,38 @@ class GlColorRenderer(
         scaleInBuf = s
         offXInBuf = ox
         offYInBuf = oy
+        cachedTheaterFrame = null
+        wasTheaterInBuf = false
     }
 
-    /** Issue the GL draw calls for the full-screen color-corrected quad into
-     *  whichever EGL surface is currently bound. */
+    /** Issue the GL draw calls for the theater backdrop (when active) plus the
+     *  color-corrected virtual display quad into whichever EGL surface is currently bound. */
     private fun drawQuad() {
-        ensureQuadScale()
+        val tf = theaterFrame
+        ensureQuadBuffers(tf)
         GLES20.glViewport(0, 0, width, height)
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+
+        if (tf != null && theaterProgram != 0 && loadedTheaterResId != 0 && theaterTexId != 0) {
+            GLES20.glUseProgram(theaterProgram)
+            theaterQuadBuf.position(0)
+            GLES20.glEnableVertexAttribArray(theaterAPos)
+            GLES20.glVertexAttribPointer(theaterAPos, 2, GLES20.GL_FLOAT, false, 16, theaterQuadBuf)
+            theaterQuadBuf.position(2)
+            GLES20.glEnableVertexAttribArray(theaterATex)
+            GLES20.glVertexAttribPointer(theaterATex, 2, GLES20.GL_FLOAT, false, 16, theaterQuadBuf)
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, theaterTexId)
+            GLES20.glUniform1i(theaterUTexture, 0)
+
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GLES20.glDisableVertexAttribArray(theaterAPos)
+            GLES20.glDisableVertexAttribArray(theaterATex)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
+
         GLES20.glUseProgram(program)
 
         quadBuf.position(0)
@@ -369,6 +479,8 @@ class GlColorRenderer(
             runCatching { surfaceTexture?.release() }
             runCatching { if (program != 0) GLES20.glDeleteProgram(program) }
             runCatching { if (texId != 0) GLES20.glDeleteTextures(1, intArrayOf(texId), 0) }
+            runCatching { if (theaterProgram != 0) GLES20.glDeleteProgram(theaterProgram) }
+            runCatching { if (theaterTexId != 0) GLES20.glDeleteTextures(1, intArrayOf(theaterTexId), 0) }
             runCatching {
                 if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
                     EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
@@ -417,6 +529,9 @@ class GlColorRenderer(
     private fun initGl() {
         quadBuf = ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder())
             .asFloatBuffer().apply { put(quad); position(0) }
+        theaterQuadBuf = ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder())
+            .asFloatBuffer().apply { put(quad); position(0) }
+
         program = buildProgram(VERTEX_SHADER, FRAGMENT_SHADER)
         aPos = GLES20.glGetAttribLocation(program, "aPosition")
         aTex = GLES20.glGetAttribLocation(program, "aTexCoord")
@@ -424,14 +539,26 @@ class GlColorRenderer(
         uColorMatrix = GLES20.glGetUniformLocation(program, "uColorMatrix")
         uGamma = GLES20.glGetUniformLocation(program, "uGamma")
         uTexture = GLES20.glGetUniformLocation(program, "sTexture")
-        val tex = IntArray(1)
-        GLES20.glGenTextures(1, tex, 0)
+        val tex = IntArray(2)
+        GLES20.glGenTextures(2, tex, 0)
         texId = tex[0]
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+
+        theaterProgram = buildProgram(THEATER_VERTEX_SHADER, THEATER_FRAGMENT_SHADER)
+        theaterAPos = GLES20.glGetAttribLocation(theaterProgram, "aPosition")
+        theaterATex = GLES20.glGetAttribLocation(theaterProgram, "aTexCoord")
+        theaterUTexture = GLES20.glGetUniformLocation(theaterProgram, "sTheaterTexture")
+        theaterTexId = tex[1]
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, theaterTexId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
     }
 
     private fun buildProgram(vs: String, fs: String): Int {
@@ -598,6 +725,25 @@ class GlColorRenderer(
                 // Non-linear gamma applied after the linear matrix.
                 tuned = pow(tuned, vec3(1.0 / uGamma));
                 gl_FragColor = vec4(clamp(tuned, 0.0, 1.0), c.a);
+            }
+        """
+
+        private const val THEATER_VERTEX_SHADER = """
+            attribute vec4 aPosition;
+            attribute vec2 aTexCoord;
+            varying vec2 vTexCoord;
+            void main() {
+                gl_Position = aPosition;
+                vTexCoord = aTexCoord;
+            }
+        """
+
+        private const val THEATER_FRAGMENT_SHADER = """
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform sampler2D sTheaterTexture;
+            void main() {
+                gl_FragColor = texture2D(sTheaterTexture, vTexCoord);
             }
         """
     }

@@ -81,6 +81,8 @@ class PortalPadForegroundService : Service() {
     /** Visible mirror of the trusted VD's content on the physical glasses
      *  display. Null when not in Display Glasses mode. */
     private var vdMirror: com.portalpad.app.presentation.VirtualDisplayMirror? = null
+    /** Cutout theater room backdrop used when System Mirror is active alongside Theater Seating. */
+    private var theaterMirrorBackdrop: com.portalpad.app.presentation.TheaterMirrorBackdropOverlay? = null
     /** Glasses logical display id whose panel layerStack is currently retargeted
      *  by the system-mirror path (>=0 = active). Lets teardown/reconcile restore
      *  the panel's original layerStack. -1 = no system mirror active. */
@@ -1069,27 +1071,37 @@ class PortalPadForegroundService : Service() {
                 }
             }
         }
-        // Live screen-size + Side Mode: scale (and, in Side Mode, corner-offset)
-        // the VD frame in the GL mirror. No VD resize — the renderer shrinks/shifts
-        // its output quad. Side Mode is per input interface, so this recomputes (and
-        // repositions) whenever the active interface, its config, or the centered
-        // size changes.
+        // Live screen-size + Side Mode + Theater Seating: Theater Seating takes
+        // priority when actively framing a room; otherwise Side Mode corner-dock
+        // or the centered Screen size slider governs the VD quad / mirror projection.
         scope.launch {
             val a = applicationContext as PortalPadApp
+            data class TransformPrefs(
+                val pct: Int,
+                val sideCfg: com.portalpad.app.data.SideModeConfig,
+                val iface: com.portalpad.app.data.SideInterface,
+                val theaterCfg: com.portalpad.app.data.TheaterModeConfig,
+            )
             kotlinx.coroutines.flow.combine(
                 a.prefs.screenSizePct,
                 a.prefs.sideModeConfig,
                 a.prefs.activeSideInterface,
-            ) { pct, cfg, iface -> Triple(pct, cfg, iface) }
-                .collect { (pct, cfg, iface) ->
-                    val si = cfg.forInterface(iface)
-                    if (si.enabled) {
-                        val (s, ox, oy) = si.computeScreenTransform()
-                        applyScreenTransform(s, ox, oy)
+                a.prefs.theaterModeConfig,
+            ) { pct, cfg, iface, theaterCfg -> TransformPrefs(pct, cfg, iface, theaterCfg) }
+                .collect { (pct, cfg, iface, theaterCfg) ->
+                    if (theaterCfg.isFramingDisplay()) {
+                        applyTheaterTransform(theaterCfg)
                     } else {
-                        // Side Mode off: the normal centered Screen size control.
-                        val s = pct.coerceIn(50, 100) / 100f
-                        applyScreenTransform(s, 0f, 0f)
+                        dismissTheaterMirrorBackdrop()
+                        val si = cfg.forInterface(iface)
+                        if (si.enabled) {
+                            val (s, ox, oy) = si.computeScreenTransform()
+                            applyScreenTransform(s, ox, oy)
+                        } else {
+                            // Side Mode off: the normal centered Screen size control.
+                            val s = pct.coerceIn(50, 100) / 100f
+                            applyScreenTransform(s, 0f, 0f)
+                        }
                     }
                 }
         }
@@ -2244,6 +2256,7 @@ class PortalPadForegroundService : Service() {
         // Any in-flight asynchronous system-mirror start now belongs to an old
         // feed selection and must not alter the replacement selected below.
         ++panelFeedGeneration
+        dismissTheaterMirrorBackdrop()
         vdMirror?.dismiss(); vdMirror = null
         activeVdMirror = null
         runCatching { mirrorHud?.stop() }; mirrorHud = null
@@ -2305,6 +2318,54 @@ class PortalPadForegroundService : Service() {
         }
     }
 
+    private fun dismissTheaterMirrorBackdrop() {
+        val action = Runnable {
+            runCatching { theaterMirrorBackdrop?.dismiss() }
+            theaterMirrorBackdrop = null
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            action.run()
+        } else {
+            mainHandler.post(action)
+        }
+    }
+
+    private fun applyTheaterTransform(theaterCfg: com.portalpad.app.data.TheaterModeConfig) {
+        val room = theaterCfg.room
+        val frame = theaterCfg.computeZoomFrame()
+        if (!mirrorModeActive) {
+            dismissTheaterMirrorBackdrop()
+            vdMirror?.setTheaterTransform(room.drawableRes, frame)
+            return
+        }
+        val gid = systemMirrorGlassesId.takeIf { it >= 0 } ?: return
+        val vdId = systemMirrorVdId.takeIf { it >= 0 } ?: return
+        val panel = runCatching { displayManager.getDisplay(gid) }.getOrNull() ?: return
+        val vd = runCatching { displayManager.getDisplay(vdId) }.getOrNull()
+        val pm = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") panel.getRealMetrics(it) }
+        val sm = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") (vd ?: panel).getRealMetrics(it) }
+        val w = pm.widthPixels.coerceAtLeast(1)
+        val h = pm.heightPixels.coerceAtLeast(1)
+        val rectPx = frame.toScreenPixelRect(w, h)
+        val dstRect = android.graphics.Rect(rectPx[0], rectPx[1], rectPx[2], rectPx[3])
+        mainHandler.post {
+            if (!mirrorModeActive || systemMirrorGlassesId != gid) return@post
+            val overlay = theaterMirrorBackdrop
+                ?: com.portalpad.app.presentation.TheaterMirrorBackdropOverlay(this, panel).also {
+                    theaterMirrorBackdrop = it
+                }
+            overlay.showOrUpdate(room.drawableRes, frame, dstRect)
+        }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val res = runCatching {
+                virtualDisplaySession.setMirrorProjection(
+                    gid, sm.widthPixels, sm.heightPixels, dstRect,
+                )
+            }.getOrElse { "threw: ${it.message}" }
+            Log.d(TAG, "Theater mirror projection room=${room.id} zoom=${theaterCfg.zoomPct}% dst=$dstRect -> $res")
+        }
+    }
+
     /**
      * Route the screen-size / Side-Mode transform to whichever engine owns the
      * display right now: the GL quad in the overlay pipeline, or a compositor
@@ -2314,6 +2375,7 @@ class PortalPadForegroundService : Service() {
      * serve mirror mode. Grep DIAG-PROJECTION for the shell side's verdict.
      */
     private fun applyScreenTransform(s: Float, ox: Float, oy: Float) {
+        dismissTheaterMirrorBackdrop()
         if (!mirrorModeActive) {
             vdMirror?.setScreenTransform(s, ox, oy)
             return
@@ -2343,7 +2405,7 @@ class PortalPadForegroundService : Service() {
         }
     }
 
-    /** Re-push the CURRENT screen-size / Side-Mode numbers to the active engine.
+    /** Re-push the CURRENT Theater / screen-size / Side-Mode numbers to the active engine.
      *  Called when system mirror (re)starts - the transform collector only fires
      *  on pref changes, so a pipeline swap would otherwise show the mirror at
      *  identity until the next slider touch. Mirrors the color re-apply in
@@ -2352,6 +2414,12 @@ class PortalPadForegroundService : Service() {
     private fun reapplyScreenTransform() {
         val a = applicationContext as PortalPadApp
         runCatching {
+            val theaterCfg = kotlinx.coroutines.runBlocking { a.prefs.theaterModeConfig.first() }
+            if (theaterCfg.isFramingDisplay()) {
+                applyTheaterTransform(theaterCfg)
+                return
+            }
+            dismissTheaterMirrorBackdrop()
             val pct = kotlinx.coroutines.runBlocking { a.prefs.screenSizePct.first() }
             val cfg = kotlinx.coroutines.runBlocking { a.prefs.sideModeConfig.first() }
             val iface = kotlinx.coroutines.runBlocking { a.prefs.activeSideInterface.first() }

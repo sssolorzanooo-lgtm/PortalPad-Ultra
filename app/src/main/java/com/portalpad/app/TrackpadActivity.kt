@@ -1621,9 +1621,18 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
     val showControls = remember { mutableStateOf(false) }
     val showDisplaySubpage = remember { mutableStateOf(false) }
     val showSideModeMenu = remember { mutableStateOf(false) }
+    val showTheaterMenu = remember { mutableStateOf(false) }
     val sideModeConfig by app.prefs.sideModeConfig.collectAsState(
         initial = com.portalpad.app.data.SideModeConfig(),
     )
+    val theaterModeConfig by app.prefs.theaterModeConfig.collectAsState(
+        initial = com.portalpad.app.data.TheaterModeConfig(),
+    )
+    LaunchedEffect(theaterModeConfig.featureEnabled) {
+        if (!theaterModeConfig.featureEnabled) {
+            showTheaterMenu.value = false
+        }
+    }
     val liveSideInterface = when (viewMode) {
         com.portalpad.app.ui.trackpad.TrackpadViewMode.AIR_MOUSE ->
             com.portalpad.app.data.SideInterface.AIR_MOUSE
@@ -2160,6 +2169,7 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
                 hideToPreviousApp(app, trackpadActivity)
             },
             onScreenshotClick = {
+                if (theaterModeConfig.featureEnabled) return@TrackpadTopBar
                 // Capture the external display via `screencap -d <physicalId>`
                 // through the Shizuku UserService. We use the PHYSICAL display
                 // id (the hardware HDMI/USB-C display under our VD wrap) —
@@ -2181,13 +2191,50 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
             isRecording = isExternalRecording,
             recordingLabel = com.portalpad.app.ScreenRecorder.formatElapsed(externalRecElapsed),
             onStartRecording = {
+                if (theaterModeConfig.featureEnabled) return@TrackpadTopBar
                 if (!captureIntroShown) showCaptureIntro = true
                 else com.portalpad.app.ScreenRecorder.start(app)
             },
             onStopRecording = { com.portalpad.app.ScreenRecorder.stop(app) },
+            theaterModeEnabled = theaterModeConfig.featureEnabled,
+            theaterActive = theaterModeConfig.isFramingDisplay(),
+            onTheaterClick = {
+                showSideModeMenu.value = false
+                showTheaterMenu.value = !showTheaterMenu.value
+            },
+            theaterMenuContent = {
+                if (showTheaterMenu.value && theaterModeConfig.featureEnabled) {
+                    com.portalpad.app.ui.trackpad.TheaterModeQuickMenuPopup(
+                        config = theaterModeConfig,
+                        onDismiss = { showTheaterMenu.value = false },
+                        onSelectOff = {
+                            injector.buzz(longPress = false)
+                            showTheaterMenu.value = false
+                            scope.launch {
+                                app.prefs.setTheaterModeConfig(theaterModeConfig.withOff())
+                            }
+                        },
+                        onSelectRoom = { room ->
+                            injector.buzz(longPress = false)
+                            scope.launch {
+                                app.prefs.resetSideModeEnabledForAllInterfaces()
+                                app.prefs.setTheaterModeConfig(
+                                    theaterModeConfig.withRoomSelected(room),
+                                )
+                            }
+                        },
+                        onChangeZoom = { pct ->
+                            scope.launch {
+                                app.prefs.resetSideModeEnabledForAllInterfaces()
+                                app.prefs.setTheaterModeConfig(theaterModeConfig.withZoom(pct))
+                            }
+                        },
+                    )
+                }
+            },
         )
 
-        if (showCaptureIntro) {
+        if (showCaptureIntro && !theaterModeConfig.featureEnabled) {
             val markSeen = {
                 showCaptureIntro = false
                 scope.launch {
@@ -2320,7 +2367,10 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
         }
 
         LaunchedEffect(displayLabel) {
-            if (displayLabel == null) showSideModeMenu.value = false
+            if (displayLabel == null) {
+                showSideModeMenu.value = false
+                showTheaterMenu.value = false
+            }
         }
 
         // Only render the display pill + Side Mode quick button when something is actually connected.
@@ -2335,6 +2385,7 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
                     label = displayLabel,
                     onClick = {
                         showSideModeMenu.value = false
+                        showTheaterMenu.value = false
                         showDisplaySubpage.value = true
                     },
                     modifier = Modifier.weight(1f),
@@ -2345,6 +2396,7 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
                     expanded = showSideModeMenu.value,
                     onToggleMenu = {
                         injector.buzz(longPress = false)
+                        showTheaterMenu.value = false
                         showSideModeMenu.value = !showSideModeMenu.value
                     },
                     onDismissMenu = { showSideModeMenu.value = false },
@@ -2358,11 +2410,13 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
                     onSelectCorner = { corner ->
                         injector.buzz(longPress = false)
                         scope.launch {
+                            app.prefs.disableActiveTheaterRoom()
                             app.prefs.setSideModeConfig(sideModeConfig.withAllCorner(corner))
                         }
                     },
                     onChangeSize = { corner, pct ->
                         scope.launch {
+                            app.prefs.disableActiveTheaterRoom()
                             app.prefs.setSideModeConfig(
                                 sideModeConfig.withAllSize(corner, pct, enable = true),
                             )
