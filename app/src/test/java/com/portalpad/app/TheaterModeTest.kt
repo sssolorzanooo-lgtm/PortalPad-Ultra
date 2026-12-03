@@ -45,9 +45,9 @@ class TheaterModeTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun theaterRoom_hasSix8kDrawablesWithExact16by9BlackScreensAndNoWhiteOutline() {
+    fun theaterRoom_hasSeven8kDrawablesWithExact16by9BlackScreensAndNoWhiteOutline() {
         val context: Context = ApplicationProvider.getApplicationContext()
-        assertEquals(6, TheaterRoom.entries.size)
+        assertEquals(7, TheaterRoom.entries.size)
         assertEquals(TheaterRoom.RED_CARPET, TheaterRoom.fromId("crimson_velvet"))
         assertEquals(TheaterRoom.RED_CARPET, TheaterRoom.fromId("monochrome_acoustic"))
         assertEquals(TheaterRoom.RED_CARPET, TheaterRoom.fromId("amber_mezzanine"))
@@ -252,7 +252,7 @@ class TheaterModeTest {
     }
 
     @Test
-    fun theaterModeQuickMenuCard_rendersAll6RoomsOffOptionAndSlider() {
+    fun theaterModeQuickMenuCard_rendersAll7RoomsOffOptionAndSlider() {
         var config by mutableStateOf(TheaterModeConfig(featureEnabled = true))
 
         composeRule.setContent {
@@ -280,13 +280,13 @@ class TheaterModeTest {
                 .assertIsDisplayed()
         }
 
-        // Selecting a Home Theater room starts at 65%
-        composeRule.onNodeWithTag("theater_room_option_${TheaterRoom.HOME_LIVING_DEN.id}")
+        // Selecting the custom Home Setup room starts at 65%
+        composeRule.onNodeWithTag("theater_room_option_${TheaterRoom.HOME_LIVING_SETUP.id}")
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
         assertTrue(config.isFramingDisplay())
-        assertEquals(TheaterRoom.HOME_LIVING_DEN, config.room)
+        assertEquals(TheaterRoom.HOME_LIVING_SETUP, config.room)
         assertEquals(65, config.zoomPct)
 
         // Screen size slider stays pinned & interactive without scrolling

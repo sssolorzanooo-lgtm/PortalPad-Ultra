@@ -8,9 +8,10 @@ const val MAX_THEATER_ZOOM_PCT = 100
 const val DEFAULT_THEATER_ZOOM_PCT = 65
 
 /**
- * Six pre-bundled 8K UHD (7680x4320) empty dark rooms: three classic cinema halls
- * (`RED_CARPET`, `VIP_LOUNGE`, `IMAX_STARLIGHT`) and three lights-off home theater rooms
- * (`HOME_LIVING_DEN`, `HOME_BASEMENT_MEDIA`, `HOME_COZY_DEN`) framed closer to the screen.
+ * Seven pre-bundled 8K UHD (7680x4320) dark rooms: three classic cinema halls
+ * (`RED_CARPET`, `VIP_LOUNGE`, `IMAX_STARLIGHT`) and four lights-dimmed home theater rooms
+ * (`HOME_LIVING_DEN`, `HOME_BASEMENT_MEDIA`, `HOME_COZY_DEN`, `HOME_LIVING_SETUP`) framed
+ * closer to the screen.
  * Each room declares the exact 16:9 (`rw == rh`) normalized [0..1] bounding box of its
  * pure pitch-black screen opening so the live display locks cleanly with zero white outline.
  */
@@ -84,6 +85,16 @@ enum class TheaterRoom(
         screenTop = 0.2070f,
         screenRight = 0.6650f,
         screenBottom = 0.5410f,
+    ),
+    HOME_LIVING_SETUP(
+        id = "home_living_setup",
+        title = "Home Setup",
+        subtitle = "Surround TV",
+        drawableRes = R.drawable.img_theater_home_living_setup,
+        screenLeft = 0.2775f,
+        screenTop = 0.1785f,
+        screenRight = 0.7215f,
+        screenBottom = 0.6225f,
     ),
     ;
 
@@ -194,7 +205,7 @@ data class TheaterZoomFrame(
  *
  * The Theater quick-menu button is permanently available in the Trackpad / Air Mouse / Remote
  * top bar.
- * - [active]: true once the user selects one of the 6 rooms in the quick menu; false when
+ * - [active]: true once the user selects one of the 7 rooms in the quick menu; false when
  *   "Regular Fullscreen (Off)" is selected.
  * - [roomId]: selected [TheaterRoom.id].
  * - [zoomPct]: zoom slider percentage in `[40..100]`, defaulting to `65` when picking a room.

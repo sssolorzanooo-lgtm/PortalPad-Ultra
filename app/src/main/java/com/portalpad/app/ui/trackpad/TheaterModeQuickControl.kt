@@ -77,7 +77,7 @@ import kotlin.math.roundToInt
  * Floating popup menu anchored to the Trackpad top-bar Theater icon.
  * Styled as a sibling to [SideModeQuickButton]'s quick menu, offering:
  * - Regular Fullscreen (Off) toggle card (pinned top)
- * - 6 dark 8K cinema & home-theater room thumbnails in a compact 3×2 grid (scrollable if needed)
+ * - 7 dark 8K cinema & home-theater room thumbnails in a compact 3-column grid (scrollable if needed)
  * - Always-visible pinned screen size slider (40%..100%) at the bottom
  */
 @Composable
@@ -239,7 +239,7 @@ fun TheaterModeQuickMenuCard(
             }
         }
 
-        // Scrollable Middle Region: compact 3×2 grid of 6 dark 8K rooms
+        // Scrollable Middle Region: compact 3-column grid of 7 dark 8K rooms
         Column(
             modifier = Modifier
                 .fillMaxWidth()
