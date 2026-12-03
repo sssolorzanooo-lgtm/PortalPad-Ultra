@@ -8,10 +8,10 @@ const val MAX_THEATER_ZOOM_PCT = 100
 const val DEFAULT_THEATER_ZOOM_PCT = 65
 
 /**
- * Seven pre-bundled 8K UHD (7680x4320) dark rooms: three classic cinema halls
- * (`RED_CARPET`, `VIP_LOUNGE`, `IMAX_STARLIGHT`) and four lights-dimmed home theater rooms
- * (`HOME_LIVING_DEN`, `HOME_BASEMENT_MEDIA`, `HOME_COZY_DEN`, `HOME_LIVING_SETUP`) framed
- * closer to the screen.
+ * Seven pre-bundled 8K UHD (7680x4320) dark rooms ordered with home theater rooms
+ * (`HOME_LIVING_DEN`, `HOME_BASEMENT_MEDIA`, `HOME_COZY_DEN`) first, followed by classic
+ * cinema halls (`RED_CARPET`, `VIP_LOUNGE`, `IMAX_STARLIGHT`), and `HOME_LIVING_SETUP`
+ * last as the 7th option.
  * Each room declares the exact 16:9 (`rw == rh`) normalized [0..1] bounding box of its
  * pure pitch-black screen opening so the live display locks cleanly with zero white outline.
  */
@@ -26,36 +26,6 @@ enum class TheaterRoom(
     val screenRight: Float,
     val screenBottom: Float,
 ) {
-    RED_CARPET(
-        id = "red_carpet",
-        title = "Red Carpet",
-        subtitle = "Classic multiplex",
-        drawableRes = R.drawable.img_theater_red_carpet,
-        screenLeft = 0.3870f,
-        screenTop = 0.2600f,
-        screenRight = 0.6130f,
-        screenBottom = 0.4860f,
-    ),
-    VIP_LOUNGE(
-        id = "vip_lounge",
-        title = "VIP Lounge",
-        subtitle = "Leather recliners",
-        drawableRes = R.drawable.img_theater_vip_lounge,
-        screenLeft = 0.3820f,
-        screenTop = 0.2120f,
-        screenRight = 0.6180f,
-        screenBottom = 0.4480f,
-    ),
-    IMAX_STARLIGHT(
-        id = "imax_starlight",
-        title = "IMAX Dome",
-        subtitle = "Starlight stadium",
-        drawableRes = R.drawable.img_theater_imax_starlight,
-        screenLeft = 0.3530f,
-        screenTop = 0.2460f,
-        screenRight = 0.6490f,
-        screenBottom = 0.5420f,
-    ),
     HOME_LIVING_DEN(
         id = "home_living_den",
         title = "Living Room",
@@ -86,15 +56,45 @@ enum class TheaterRoom(
         screenRight = 0.6650f,
         screenBottom = 0.5410f,
     ),
+    RED_CARPET(
+        id = "red_carpet",
+        title = "Red Carpet",
+        subtitle = "Classic multiplex",
+        drawableRes = R.drawable.img_theater_red_carpet,
+        screenLeft = 0.3870f,
+        screenTop = 0.2600f,
+        screenRight = 0.6130f,
+        screenBottom = 0.4860f,
+    ),
+    VIP_LOUNGE(
+        id = "vip_lounge",
+        title = "VIP Lounge",
+        subtitle = "Leather recliners",
+        drawableRes = R.drawable.img_theater_vip_lounge,
+        screenLeft = 0.3820f,
+        screenTop = 0.2120f,
+        screenRight = 0.6180f,
+        screenBottom = 0.4480f,
+    ),
+    IMAX_STARLIGHT(
+        id = "imax_starlight",
+        title = "IMAX Dome",
+        subtitle = "Starlight stadium",
+        drawableRes = R.drawable.img_theater_imax_starlight,
+        screenLeft = 0.3530f,
+        screenTop = 0.2460f,
+        screenRight = 0.6490f,
+        screenBottom = 0.5420f,
+    ),
     HOME_LIVING_SETUP(
         id = "home_living_setup",
         title = "Home Setup",
         subtitle = "Surround TV",
         drawableRes = R.drawable.img_theater_home_living_setup,
-        screenLeft = 0.2845f,
-        screenTop = 0.1870f,
-        screenRight = 0.7155f,
-        screenBottom = 0.6180f,
+        screenLeft = 0.2895f,
+        screenTop = 0.1730f,
+        screenRight = 0.7105f,
+        screenBottom = 0.5940f,
     ),
     ;
 
@@ -167,7 +167,7 @@ enum class TheaterRoom(
 
     companion object {
         fun fromId(id: String?): TheaterRoom =
-            entries.firstOrNull { it.id == id } ?: RED_CARPET
+            entries.firstOrNull { it.id == id } ?: HOME_BASEMENT_MEDIA
     }
 }
 
@@ -214,7 +214,7 @@ data class TheaterZoomFrame(
 data class TheaterModeConfig(
     val featureEnabled: Boolean = true,
     val active: Boolean = false,
-    val roomId: String = TheaterRoom.RED_CARPET.id,
+    val roomId: String = TheaterRoom.HOME_BASEMENT_MEDIA.id,
     val zoomPct: Int = DEFAULT_THEATER_ZOOM_PCT,
 ) {
     val room: TheaterRoom get() = TheaterRoom.fromId(roomId)
