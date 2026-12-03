@@ -91,10 +91,10 @@ enum class TheaterRoom(
         title = "Home Setup",
         subtitle = "Surround TV",
         drawableRes = R.drawable.img_theater_home_living_setup,
-        screenLeft = 0.2780f,
-        screenTop = 0.1800f,
-        screenRight = 0.7260f,
-        screenBottom = 0.6280f,
+        screenLeft = 0.2845f,
+        screenTop = 0.1870f,
+        screenRight = 0.7155f,
+        screenBottom = 0.6180f,
     ),
     ;
 
