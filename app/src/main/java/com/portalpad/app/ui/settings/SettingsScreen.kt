@@ -6348,6 +6348,7 @@ private fun ButtonsTab(onPickHome: () -> Unit, onPickBack: () -> Unit, scrollToT
                     showResetConfirm = false
                     scope.launch {
                         prefs.setBool(PreferencesRepository.Keys.TAP_TO_CLICK, true)
+                        prefs.setBool(PreferencesRepository.Keys.SHOW_CLICK_BUTTONS, false)
                         prefs.setBool(PreferencesRepository.Keys.EDGE_SCROLL, true)
                         prefs.setString(PreferencesRepository.Keys.EDGE_SCROLL_SIDE, "right")
                         prefs.setFloat(PreferencesRepository.Keys.CURSOR_SPEED, 1.0f)
@@ -12881,6 +12882,17 @@ private fun TrackpadSurfaceControls() {
         desc = "ON: a quick tap on the trackpad surface fires a left click. OFF: trackpad surface is motion-only — use the dedicated Left / Right click buttons. Turn OFF if you frequently get accidental clicks while positioning the cursor.",
         key = PreferencesRepository.Keys.TAP_TO_CLICK,
         default = true,
+    )
+    ToggleRowWithDesc(
+        label = androidx.compose.ui.res.stringResource(
+            com.portalpad.app.R.string.pref_show_click_buttons_label,
+        ),
+        desc = androidx.compose.ui.res.stringResource(
+            com.portalpad.app.R.string.pref_show_click_buttons_desc,
+        ),
+        key = PreferencesRepository.Keys.SHOW_CLICK_BUTTONS,
+        default = false,
+        testTag = "show_click_buttons_toggle",
     )
     ToggleRowWithDesc(
         label = androidx.compose.ui.res.stringResource(

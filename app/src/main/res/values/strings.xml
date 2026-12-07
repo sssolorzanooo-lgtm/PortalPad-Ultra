@@ -76,6 +76,8 @@
     <!-- Trackpad & Air Mouse Home intercept -->
     <string name="pref_phone_home_external_home_label">Phone Home controls external Home</string>
     <string name="pref_phone_home_external_home_desc">While using Touchpad or Air Mouse, pressing or gesturing Home once triggers your external display Home action. Press or gesture Home twice within 1.5 seconds to exit to your phone.</string>
+    <string name="pref_show_click_buttons_label">Show Left / Right click buttons</string>
+    <string name="pref_show_click_buttons_desc">ON: show dedicated Left click and Right click buttons below the trackpad and air mouse surface. OFF (default): hide both click buttons so the touch and scroll area expands into the space below.</string>
 
     <!-- Trackpad multi-finger gestures -->
     <string name="pref_three_finger_tap_enabled_label">Three-finger tap</string>

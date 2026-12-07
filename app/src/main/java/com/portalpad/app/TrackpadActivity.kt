@@ -1562,6 +1562,9 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
     val tapToClick = app.prefs.bool(
         com.portalpad.app.data.PreferencesRepository.Keys.TAP_TO_CLICK, true,
     ).collectAsState(initial = true).value
+    val showClickButtons = app.prefs.bool(
+        com.portalpad.app.data.PreferencesRepository.Keys.SHOW_CLICK_BUTTONS, false,
+    ).collectAsState(initial = false).value
     val pointerAccel = app.prefs.float(
         com.portalpad.app.data.PreferencesRepository.Keys.POINTER_ACCEL, 1.0f,
     ).collectAsState(initial = 1.0f).value
@@ -2553,18 +2556,20 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
             )
         }
 
-        // Click buttons only make sense in trackpad mode.
-        if (isTrackpadMode) {
+        // Click buttons only make sense in trackpad / air-mouse modes. When click
+        // buttons are off and desktop mode is inactive, omit the row and spacer so
+        // the TrackpadSurface and edge ScrollBar expand into the vacated space.
+        val desktopMode by app.prefs
+            .bool(com.portalpad.app.data.PreferencesRepository.Keys.DESKTOP_MODE_ENABLED, false)
+            .collectAsState(initial = false)
+        val showBottomButtons = isTrackpadMode && (showClickButtons || desktopMode)
+        if (showBottomButtons) {
             Spacer(Modifier.height(10.dp))
-            // Arrange button only appears when desktop windows is on (nothing to
-            // arrange otherwise); the click buttons reflow to full width when off.
-            val desktopMode by app.prefs
-                .bool(com.portalpad.app.data.PreferencesRepository.Keys.DESKTOP_MODE_ENABLED, false)
-                .collectAsState(initial = false)
             TrackpadClickButtons(
                 onLeftClick = { injector.leftClick() },
                 onRightClick = { injector.rightClick() },
                 showArrange = desktopMode,
+                showClickButtons = showClickButtons,
                 // Tap opens the radial window-actions menu (arrange evenly is its
                 // one-tap center). Long-press mirrors tap, so the gesture is gone.
                 onArrange = { showWindowWheel = true },
@@ -2572,7 +2577,7 @@ private fun TrackpadScreen(injector: InputInjector, initialMode: String) {
             )
         }
 
-        Spacer(Modifier.height(if (isTrackpadMode) 10.dp else 2.dp))
+        Spacer(Modifier.height(if (showBottomButtons) 10.dp else if (isTrackpadMode) 6.dp else 2.dp))
         TrackpadBottomBar(
             onBack = {
                 when (val ba = backAction) {

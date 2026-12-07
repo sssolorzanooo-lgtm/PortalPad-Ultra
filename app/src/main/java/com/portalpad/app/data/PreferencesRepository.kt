@@ -257,6 +257,12 @@ class PreferencesRepository(private val context: Context) {
          */
         val TAP_TO_CLICK = booleanPreferencesKey("tap_to_click")
         /**
+         * When true: render the dedicated Left click and Right click pill buttons
+         * below the Trackpad / Air Mouse surface. Default FALSE — click buttons
+         * are hidden so the touch and scroll surface expands into the freed area.
+         */
+        val SHOW_CLICK_BUTTONS = booleanPreferencesKey("show_click_buttons")
+        /**
          * When true (default): pressing or gesturing phone Home once while on
          * Touchpad or Air Mouse triggers the configured external display Home
          * action; pressing or gesturing Home twice within 1.5s exits silently

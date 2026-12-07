@@ -59,6 +59,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -350,13 +351,6 @@ fun DockBar(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val app = com.portalpad.app.PortalPadApp.instance
 
-    // Open the app picker (multi-select add-to-dock flow) on the phone.
-    // The dock lives on the glasses; this launches the phone-side picker
-    // activity, the established cross-surface pattern for editing the dock.
-    val openAddApps: () -> Unit = {
-        com.portalpad.app.ui.dock.launchDockPickerOnPhone(ctx, "dock")
-    }
-
     // Track last interaction time for auto-hide
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var visible by remember { mutableStateOf(true) }
@@ -364,6 +358,23 @@ fun DockBar(
     var manualHidden by remember { mutableStateOf(false) }
     val scrollTracker = remember { DockScrollHideTracker() }
     var scrollHidden by remember { mutableStateOf(false) }
+
+    // Open the app picker (multi-select add-to-dock flow) on the phone.
+    // The dock lives on the glasses; launching the phone-side picker takes a
+    // deliberate double-click, so the first single click notifies on the glasses
+    // and a quick second click opens the picker on the phone.
+    val addClickGate = remember { DockAddClickGate() }
+    val openAddApps: () -> Unit = {
+        lastInteraction = System.currentTimeMillis()
+        when (addClickGate.onClick(android.os.SystemClock.uptimeMillis())) {
+            DockAddClickResult.SHOW_DOUBLE_CLICK_NOTICE -> {
+                showDockDoubleClickNotice(app, ctx)
+            }
+            DockAddClickResult.OPEN_PICKER -> {
+                com.portalpad.app.ui.dock.launchDockPickerOnPhone(ctx, "dock")
+            }
+        }
+    }
 
     // Live "cursor is currently parked over the visible dock band" flag. The
     // idle-hide loop reads this each tick (movement-independent, mirroring the
@@ -521,6 +532,7 @@ fun DockBar(
             // visible dock controls priority. Do not leave stale bounds behind
             // while the dock is auto-hidden; layout republishes them on reveal.
             app.setDockBandBounds(null)
+            addClickGate.reset()
             com.portalpad.app.service.PortalPadForegroundService.dismissQuickSettingsPanel()
         }
     }
@@ -714,6 +726,17 @@ fun DockBar(
     // Window (overlay) width in px — used to cap the app lane so the wrapped,
     // centered dock can't grow past the window edge (then the lane scrolls).
     var rootWidthPx by remember { mutableStateOf(0) }
+    // Wait until DockOverlay finishes expanding the window to MATCH_PARENT before
+    // revealing full-screen modals/popups so they fade in smoothly over 160ms at
+    // their final size/position without a frame-1 resize jump.
+    val modalWindowReady = if (!modalOpen) {
+        false
+    } else {
+        displayMetrics == null || (
+            rootHeightPx >= (displayMetrics.heightPixels * 0.85f).toInt() &&
+                rootWidthPx >= (displayMetrics.widthPixels * 0.90f).toInt()
+            )
+    }
     var cursorOnDockBand = false
     // Same as cursorOnDockBand but using the tighter controlsBandPx (BOTTOM/TOP);
     // falls back to the full band on LEFT/RIGHT docks.
@@ -1480,7 +1503,7 @@ fun DockBar(
                                     )
                                 }
                                 val bellNearClockPad = statusEndPad +
-                                    (statusLabelSp * 4.5f).dp + 22.dp
+                                    (statusLabelSp * 4.5f).dp + 25.dp
                                 Box(
                                     Modifier
                                         .align(Alignment.BottomEnd)
@@ -1621,6 +1644,7 @@ fun DockBar(
                                 onInteract = { lastInteraction = System.currentTimeMillis() },
                                 anchorTopPx = barAnchorTopPx,
                                 anchorCenterXPx = barAnchorCenterXPx,
+                                windowReady = modalWindowReady,
                                 onMenuExpandedChange = { openMenuExpanded = it },
                             )
                         }
@@ -1639,6 +1663,7 @@ fun DockBar(
                                 onInteract = { lastInteraction = System.currentTimeMillis() },
                                 anchorTopPx = barAnchorTopPx,
                                 anchorCenterXPx = barAnchorCenterXPx,
+                                windowReady = modalWindowReady,
                                 onMenuExpandedChange = { minMenuExpanded = it },
                             )
                         }
@@ -1765,6 +1790,7 @@ fun DockBar(
                     editingItem = null
                 },
                 theme = dockMenuTheme,
+                windowReady = modalWindowReady,
             )
         }
 
@@ -1777,6 +1803,7 @@ fun DockBar(
             val bannerPad = with(androidx.compose.ui.platform.LocalDensity.current) {
                 (dockBandPx).toDp() + 24.dp
             }
+            val bannerAlpha = rememberPopupRevealAlpha(ready = modalWindowReady, label = "reorderBannerReveal")
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -1792,6 +1819,7 @@ fun DockBar(
                     shape = RoundedCornerShape(16.dp),
                     shadowElevation = 8.dp,
                     border = BorderStroke(1.dp, com.portalpad.app.ui.theme.PhonePrimary),
+                    modifier = Modifier.graphicsLayer { alpha = bannerAlpha },
                 ) {
                     Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1835,6 +1863,7 @@ fun DockBar(
             val bannerPad = with(androidx.compose.ui.platform.LocalDensity.current) {
                 (dockBandPx).toDp() + 24.dp
             }
+            val bannerAlpha = rememberPopupRevealAlpha(ready = modalWindowReady, label = "removeBannerReveal")
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -1852,6 +1881,7 @@ fun DockBar(
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp, com.portalpad.app.ui.theme.AbDanger.copy(alpha = 0.6f),
                     ),
+                    modifier = Modifier.graphicsLayer { alpha = bannerAlpha },
                 ) {
                     Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1890,8 +1920,10 @@ fun DockBar(
                 }.getOrDefault(task.packageName.substringAfterLast('.'))
             }
             androidx.compose.ui.window.Dialog(onDismissRequest = { closingTask = null }) {
+                val dialogAlpha = rememberPopupRevealAlpha(ready = true, label = "closeTaskDialogReveal")
                 Column(
                     Modifier
+                        .graphicsLayer { alpha = dialogAlpha }
                         .clip(RoundedCornerShape(18.dp))
                         .background(com.portalpad.app.ui.theme.AbSurface)
                         .border(1.dp, com.portalpad.app.ui.theme.AbPrimaryDim, RoundedCornerShape(18.dp))
@@ -1974,24 +2006,27 @@ fun DockBar(
             currentFolder.copy(label = "Preview", contents = fillers)
         } else currentFolder
         if (openFolderStack.isNotEmpty() && previewFolder != null) {
-            FolderPopup(
-                folder = previewFolder,
-                config = config,
-                depth = openFolderStack.size,
-                previewMode = previewMode,
-                onDismiss = { openFolderStack = emptyList() },
-                onBack = { openFolderStack = openFolderStack.dropLast(1) },
-                onOpenSubFolder = { id -> openFolderStack = openFolderStack + id },
-                onLaunch = { entry -> onLaunchEntry(entry); openFolderStack = emptyList() },
-                // Sample preview is a throwaway — never persist edits to it. Real
-                // folders persist as normal.
-                onConfigChange = { newCfg -> if (!isSamplePreview) scope.launch { app.prefs.setDockConfig(newCfg) } },
-                recentMillis = { pkg ->
-                    runCatching {
-                        ctx.packageManager.getPackageInfo(pkg, 0).firstInstallTime
-                    }.getOrDefault(0L)
-                },
-            )
+            androidx.compose.runtime.key(previewFolder.id) {
+                FolderPopup(
+                    folder = previewFolder,
+                    config = config,
+                    depth = openFolderStack.size,
+                    previewMode = previewMode,
+                    windowReady = modalWindowReady,
+                    onDismiss = { openFolderStack = emptyList() },
+                    onBack = { openFolderStack = openFolderStack.dropLast(1) },
+                    onOpenSubFolder = { id -> openFolderStack = openFolderStack + id },
+                    onLaunch = { entry -> onLaunchEntry(entry); openFolderStack = emptyList() },
+                    // Sample preview is a throwaway — never persist edits to it. Real
+                    // folders persist as normal.
+                    onConfigChange = { newCfg -> if (!isSamplePreview) scope.launch { app.prefs.setDockConfig(newCfg) } },
+                    recentMillis = { pkg ->
+                        runCatching {
+                            ctx.packageManager.getPackageInfo(pkg, 0).firstInstallTime
+                        }.getOrDefault(0L)
+                    },
+                )
+            }
         } else if (openFolderStack.isNotEmpty()) {
             // Folder vanished (e.g. dissolved/deleted) — close.
             openFolderStack = emptyList()
@@ -2142,6 +2177,7 @@ private fun AddTile(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
+                .testTag("dock_add_apps_button")
                 .width(pillW)
                 .height(pillH)
                 .then(hoverMod)
@@ -2588,6 +2624,151 @@ private fun PinnedDockDensity(content: @Composable () -> Unit) {
     )
 }
 
+internal enum class DockAddClickResult {
+    SHOW_DOUBLE_CLICK_NOTICE,
+    OPEN_PICKER,
+}
+
+internal class DockAddClickGate(
+    private val doubleClickWindowMs: Long = DEFAULT_DOUBLE_CLICK_WINDOW_MS,
+) {
+    private var lastSingleClickAtMs: Long = Long.MIN_VALUE
+
+    fun onClick(nowMs: Long): DockAddClickResult {
+        val elapsed = nowMs - lastSingleClickAtMs
+        return if (lastSingleClickAtMs != Long.MIN_VALUE && elapsed in 0L..doubleClickWindowMs) {
+            lastSingleClickAtMs = Long.MIN_VALUE
+            DockAddClickResult.OPEN_PICKER
+        } else {
+            lastSingleClickAtMs = nowMs
+            DockAddClickResult.SHOW_DOUBLE_CLICK_NOTICE
+        }
+    }
+
+    fun reset() {
+        lastSingleClickAtMs = Long.MIN_VALUE
+    }
+
+    companion object {
+        const val DEFAULT_DOUBLE_CLICK_WINDOW_MS = 1_600L
+    }
+}
+
+internal fun showDockDoubleClickNotice(
+    app: com.portalpad.app.PortalPadApp,
+    ctx: android.content.Context,
+) {
+    runCatching {
+        val extId = app.externalDisplayId.value
+        if (extId != null) {
+            val dm = ctx.getSystemService(android.content.Context.DISPLAY_SERVICE)
+                as android.hardware.display.DisplayManager
+            val disp = dm.getDisplay(extId)
+            if (disp != null) {
+                com.portalpad.app.presentation.GlassesToast.show(
+                    app,
+                    disp,
+                    "Double-click to open app picker",
+                    2200L,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared 160ms alpha fade reveal matching [NotificationPanelOverlay], optionally
+ * gated on [ready] so full-screen dock modals wait for overlay expansion before
+ * fading in.
+ */
+@Composable
+internal fun rememberPopupRevealAlpha(
+    ready: Boolean = true,
+    label: String = "popupReveal",
+): Float {
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(ready) {
+        if (ready) revealed = true
+    }
+    val alpha by animateFloatAsState(
+        targetValue = if (ready && revealed) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = label,
+    )
+    return alpha
+}
+
+/**
+ * Anchored dropdown popup that uses the same crisp 160ms fade-in animation as
+ * the dock notification panel instead of Material 3's vertical scale wipe.
+ * Preserves the caller's [LocalDensity] across the new Popup window.
+ */
+@Composable
+internal fun SmoothFadeDropdownPopup(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(4.dp),
+    focusable: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!expanded) return
+    val callerDensity = androidx.compose.ui.platform.LocalDensity.current
+    val gapPx = with(callerDensity) { 4.dp.roundToPx() }
+    val marginPx = with(callerDensity) { 8.dp.roundToPx() }
+    val positioner = remember(gapPx, marginPx) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ): androidx.compose.ui.unit.IntOffset {
+                val desiredX = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                    anchorBounds.left
+                } else {
+                    anchorBounds.right - popupContentSize.width
+                }
+                val maxX = (windowSize.width - popupContentSize.width - marginPx)
+                    .coerceAtLeast(marginPx)
+                val x = desiredX.coerceIn(marginPx, maxX)
+                val belowY = anchorBounds.bottom + gapPx
+                val aboveY = anchorBounds.top - gapPx - popupContentSize.height
+                val y = when {
+                    belowY + popupContentSize.height <= windowSize.height - marginPx -> belowY
+                    aboveY >= marginPx -> aboveY
+                    else -> belowY.coerceIn(
+                        marginPx,
+                        (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx),
+                    )
+                }
+                return androidx.compose.ui.unit.IntOffset(x, y)
+            }
+        }
+    }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = positioner,
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = focusable),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides callerDensity,
+        ) {
+            val revealAlpha = rememberPopupRevealAlpha(ready = true, label = "dropdownReveal")
+            Column(
+                modifier = Modifier
+                    .graphicsLayer { alpha = revealAlpha }
+                    .clip(shape)
+                    .then(modifier)
+                    .width(IntrinsicSize.Max)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
+                content = content,
+            )
+        }
+    }
+}
+
 @Composable
 private fun DockTooltip(
     text: String,
@@ -2778,6 +2959,7 @@ private fun MinimizedWindowsBar(
     liftAboveDp: Float = 0f,
     anchorTopPx: Float? = null,
     anchorCenterXPx: Float? = null,
+    windowReady: Boolean = true,
     onMenuExpandedChange: (Boolean) -> Unit = {},
 ) {
     val count = tasks.size
@@ -2868,6 +3050,7 @@ private fun MinimizedWindowsBar(
                 liftAboveDp = liftAboveDp,
                 anchorTopPx = anchorTopPx,
                 anchorCenterXPx = anchorCenterXPx,
+                windowReady = windowReady,
                 dockStyle = dockStyle,
                 contentColor = contentColor,
                 mutedColor = mutedColor,
@@ -2915,6 +3098,7 @@ private fun MinimizedWindowsDropdown(
     liftAboveDp: Float = 0f,
     anchorTopPx: Float? = null,
     anchorCenterXPx: Float? = null,
+    windowReady: Boolean = true,
     dockStyle: com.portalpad.app.data.BarStyle,
     contentColor: Color,
     mutedColor: Color,
@@ -2956,16 +3140,21 @@ private fun MinimizedWindowsDropdown(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.PopupProperties(focusable = true),
     ) {
-        val listScroll = rememberScrollState()
-        var menuHeightPx by remember { mutableStateOf(0) }
-        val sbDensity = androidx.compose.ui.platform.LocalDensity.current
-        Box(
-            Modifier
-                .widthIn(min = 230.dp, max = 320.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(brush)
-                .border(1.dp, contentColor.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides density,
         ) {
+            val revealAlpha = rememberPopupRevealAlpha(ready = windowReady, label = "minWindowsReveal")
+            val listScroll = rememberScrollState()
+            var menuHeightPx by remember { mutableStateOf(0) }
+            val sbDensity = androidx.compose.ui.platform.LocalDensity.current
+            Box(
+                Modifier
+                    .graphicsLayer { alpha = revealAlpha }
+                    .widthIn(min = 230.dp, max = 320.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(brush)
+                    .border(1.dp, contentColor.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+            ) {
             Column(
                 Modifier
                     .heightIn(max = 280.dp)
@@ -3019,6 +3208,7 @@ private fun MinimizedWindowsDropdown(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -3095,6 +3285,7 @@ private fun OpenWindowsBar(
     onInteract: () -> Unit = {},
     anchorTopPx: Float? = null,
     anchorCenterXPx: Float? = null,
+    windowReady: Boolean = true,
     onMenuExpandedChange: (Boolean) -> Unit = {},
 ) {
     val count = tasks.size
@@ -3182,6 +3373,7 @@ private fun OpenWindowsBar(
                 tasks = tasks,
                 anchorTopPx = anchorTopPx,
                 anchorCenterXPx = anchorCenterXPx,
+                windowReady = windowReady,
                 maxWindows = maxWindows,
                 dockStyle = dockStyle,
                 contentColor = contentColor,
@@ -3236,6 +3428,7 @@ private fun OpenWindowsDropdown(
     tasks: List<RunningTask>,
     anchorTopPx: Float? = null,
     anchorCenterXPx: Float? = null,
+    windowReady: Boolean = true,
     maxWindows: Int,
     dockStyle: com.portalpad.app.data.BarStyle,
     contentColor: Color,
@@ -3277,14 +3470,19 @@ private fun OpenWindowsDropdown(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.PopupProperties(focusable = true),
     ) {
-        Box(
-            Modifier
-                .widthIn(min = 230.dp, max = 320.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(brush)
-                .border(1.dp, contentColor.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                .padding(7.dp),
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides density,
         ) {
+            val revealAlpha = rememberPopupRevealAlpha(ready = windowReady, label = "openWindowsReveal")
+            Box(
+                Modifier
+                    .graphicsLayer { alpha = revealAlpha }
+                    .widthIn(min = 230.dp, max = 320.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(brush)
+                    .border(1.dp, contentColor.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                    .padding(7.dp),
+            ) {
             Column(
                 Modifier
                     .heightIn(max = 280.dp)
@@ -3345,6 +3543,7 @@ private fun OpenWindowsDropdown(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -3420,12 +3619,14 @@ private fun RecentAppsS5Modal(
     onForceClose: (DockRecentAppEntry) -> Unit,
     onForceCloseAll: () -> Unit,
     onDismiss: () -> Unit,
+    windowReady: Boolean = true,
 ) {
     PinnedDockDensity {
+        val revealAlpha = rememberPopupRevealAlpha(ready = windowReady, label = "recentAppsReveal")
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.56f))
+                .background(Color.Black.copy(alpha = 0.56f * revealAlpha))
                 .clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
@@ -3436,6 +3637,7 @@ private fun RecentAppsS5Modal(
             Column(
                 modifier = Modifier
                     .testTag("recent_apps_window")
+                    .graphicsLayer { alpha = revealAlpha }
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 78.dp)
                     .widthIn(min = 340.dp, max = 460.dp)
@@ -3745,6 +3947,7 @@ private fun FolderPopup(
     onConfigChange: (DockConfig) -> Unit,
     recentMillis: (String) -> Long,
     previewMode: Boolean = false,
+    windowReady: Boolean = true,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val openPickerForFolder: (String) -> Unit = { folderId ->
@@ -3859,13 +4062,7 @@ private fun FolderPopup(
     val fwShowLabels = fwConfig.showLabels
     val fwLabelSize = fwConfig.labelSizeSp.coerceIn(8, 20)
 
-    var revealed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { revealed = true }
-    val revealAlpha by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
-        label = "folderPopupReveal",
-    )
+    val revealAlpha = rememberPopupRevealAlpha(ready = windowReady, label = "folderPopupReveal")
 
     Box(
         Modifier
@@ -4337,7 +4534,7 @@ internal fun SortControl(
                 Text(sortLabel, color = colors.content, style = MaterialTheme.typography.bodyMedium)
                 Text("\u25BE", color = colors.content.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium) // ▾
             }
-            androidx.compose.material3.DropdownMenu(
+            SmoothFadeDropdownPopup(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
                 // Match the folder window's theme: paint with the folder's own
@@ -4559,7 +4756,7 @@ private fun FolderAddButton(
             )
             DockTooltip("Add apps or folders", visible = hovered && !menuOpen, labelSizeSp = 11f)
         }
-        androidx.compose.material3.DropdownMenu(
+        SmoothFadeDropdownPopup(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
             modifier = Modifier
@@ -4675,7 +4872,7 @@ private fun FolderEditButton(
             }
             drawPath(eraser, c)
         }
-        androidx.compose.material3.DropdownMenu(
+        SmoothFadeDropdownPopup(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
             modifier = Modifier
@@ -4727,8 +4924,12 @@ private fun FolderItemMenu(
     // themed to the FOLDER's own background: opaque gradient fill, adaptive
     // hairline border + row dividers, width capped like the dock menu.
     val hairline = com.portalpad.app.ui.common.adaptiveHairline(theme.content)
+    val revealAlpha = rememberPopupRevealAlpha(ready = true, label = "folderItemMenuReveal")
     Box(
-        Modifier.fillMaxSize().background(Color(0xCC000000)).clickable { onDismiss() },
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = (0xCC / 255f) * revealAlpha))
+            .clickable { onDismiss() },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -4737,6 +4938,7 @@ private fun FolderItemMenu(
             shadowElevation = 8.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, hairline),
             modifier = Modifier
+                .graphicsLayer { alpha = revealAlpha }
                 .padding(24.dp)
                 .widthIn(max = 360.dp)
                 .clickable(enabled = false) {},
@@ -4873,8 +5075,12 @@ private fun DeleteFolderDialog(
     onDeleteKeepApps: () -> Unit,
     onDeleteAll: () -> Unit,
 ) {
+    val revealAlpha = rememberPopupRevealAlpha(ready = true, label = "deleteFolderReveal")
     Box(
-        Modifier.fillMaxSize().background(Color(0xCC000000)).clickable { onDismiss() },
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = (0xCC / 255f) * revealAlpha))
+            .clickable { onDismiss() },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -4883,7 +5089,10 @@ private fun DeleteFolderDialog(
             border = androidx.compose.foundation.BorderStroke(
                 1.dp, com.portalpad.app.ui.theme.AbPrimaryDim,
             ),
-            modifier = Modifier.padding(24.dp).clickable(enabled = false) {},
+            modifier = Modifier
+                .graphicsLayer { alpha = revealAlpha }
+                .padding(24.dp)
+                .clickable(enabled = false) {},
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -4925,8 +5134,12 @@ internal fun FolderAppearanceEditor(
     var packPkg by remember { mutableStateOf(folder.iconPackPackage) }
     var packDrawable by remember { mutableStateOf(folder.iconPackDrawable) }
 
+    val revealAlpha = rememberPopupRevealAlpha(ready = true, label = "folderAppearanceReveal")
     Box(
-        Modifier.fillMaxSize().background(Color(0xCC000000)).clickable { onDismiss() },
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = (0xCC / 255f) * revealAlpha))
+            .clickable { onDismiss() },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -4935,7 +5148,10 @@ internal fun FolderAppearanceEditor(
             border = androidx.compose.foundation.BorderStroke(
                 1.dp, com.portalpad.app.ui.theme.AbPrimaryDim,
             ),
-            modifier = Modifier.padding(24.dp).clickable(enabled = false) {},
+            modifier = Modifier
+                .graphicsLayer { alpha = revealAlpha }
+                .padding(24.dp)
+                .clickable(enabled = false) {},
         ) {
             Column(
                 Modifier.padding(20.dp).widthIn(max = 520.dp),
@@ -5188,9 +5404,10 @@ private fun IconPackPicker(
                             tint = AbOnSurfaceMuted,
                         )
                     }
-                    androidx.compose.material3.DropdownMenu(
+                    SmoothFadeDropdownPopup(
                         expanded = packMenuOpen,
                         onDismissRequest = { packMenuOpen = false },
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .background(AbSurfaceElevated)
                             .border(1.dp, com.portalpad.app.ui.theme.PhonePrimary, RoundedCornerShape(10.dp))
@@ -5368,6 +5585,7 @@ private fun ItemEditMenu(
     onReorder: () -> Unit,
     onRemoveMode: () -> Unit,
     theme: DockMenuTheme,
+    windowReady: Boolean = true,
 ) {
     val folders = config.items.filterIsInstance<DockItem.Folder>().filter { it.id != item.id }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -5398,10 +5616,11 @@ private fun ItemEditMenu(
         }
     }
 
+    val revealAlpha = rememberPopupRevealAlpha(ready = windowReady, label = "itemEditMenuReveal")
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xCC000000))
+            .background(Color.Black.copy(alpha = (0xCC / 255f) * revealAlpha))
             .clickable { onDismiss() },
         contentAlignment = Alignment.Center,
     ) {
@@ -5416,8 +5635,10 @@ private fun ItemEditMenu(
             shadowElevation = 8.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, hairline),
             modifier = Modifier
+                .graphicsLayer { alpha = revealAlpha }
                 .padding(24.dp)
-                .widthIn(max = 360.dp),
+                .widthIn(max = 360.dp)
+                .clickable(enabled = false) {},
         ) {
           Box(Modifier.background(theme.brush)) {
             Column(
@@ -6229,18 +6450,18 @@ private fun DockNotificationBell(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null,
             ) { com.portalpad.app.service.PortalPadForegroundService.toggleNotificationPanel() }
-            .padding(5.dp)
-            .width((iconSizeDp * 0.92f).dp)
-            .height((iconSizeDp * 0.80f).dp),
+            .padding(4.dp)
+            .width((iconSizeDp * 0.96f).dp)
+            .height((iconSizeDp * 0.84f).dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        val bellDp = iconSizeDp * 0.48f
         Box(
             Modifier
                 .offset(x = -(iconSizeDp * 0.04f).dp)   // small left nudge for cluster↔clock spacing
-                .size((iconSizeDp * 0.40f).dp),
+                .size(bellDp.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val bellDp = iconSizeDp * 0.40f
             val pad = bellDp * 0.16f
             Box(
                 Modifier

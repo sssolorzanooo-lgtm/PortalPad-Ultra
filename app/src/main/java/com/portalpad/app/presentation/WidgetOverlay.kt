@@ -10,6 +10,9 @@ import android.view.Display
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -706,9 +709,17 @@ class WidgetOverlay(
                     // Unhide popup: on-display, same room as the hide action —
                     // no phone round-trip to undo a one-tap choice.
                     if (hiddenPopupOpen && notShownCount > 0) {
+                        var popupRevealed by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) { popupRevealed = true }
+                        val popupAlpha by animateFloatAsState(
+                            targetValue = if (popupRevealed) 1f else 0f,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "widgetHiddenPopupReveal",
+                        )
                         Spacer(Modifier.height(8.dp))
                         Column(
                             Modifier
+                                .graphicsLayer { alpha = popupAlpha }
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(chipBg)
                                 .padding(10.dp),

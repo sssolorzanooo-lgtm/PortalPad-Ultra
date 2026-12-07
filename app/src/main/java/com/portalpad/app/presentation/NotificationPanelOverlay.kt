@@ -203,6 +203,7 @@ class NotificationPanelOverlay(
         val colorA = Color(dockConfig.style.colorAInt())
         val colorB = Color(dockConfig.style.colorBInt())
         val panelBrush = com.portalpad.app.ui.common.toComposeBrush(dockConfig.style)
+        val menuBrush = com.portalpad.app.ui.common.toComposeBrush(dockConfig.style, opaque = true)
         // Adapt all panel content to the (dock-derived) background luminance, the
         // same way the dock status cluster does: light text/frost on a dark panel,
         // dark text/frost on a light one. Accent colors (avatar, CTA) stay as-is.
@@ -294,7 +295,7 @@ class NotificationPanelOverlay(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             items(items, key = { it.key }) { item ->
-                                NotificationRow(item, onStrong, onMuted, frost)
+                                NotificationRow(item, onStrong, onMuted, frost, menuBrush)
                             }
                         }
                     }
@@ -395,6 +396,7 @@ class NotificationPanelOverlay(
         onStrong: Color,
         onMuted: Color,
         frost: Color,
+        menuBrush: androidx.compose.ui.graphics.Brush,
     ) {
         var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         Row(
@@ -471,11 +473,11 @@ class NotificationPanelOverlay(
                 // for the panel's light/dark theme), so they stay legible either
                 // way (SH: display-side menus get the same chrome as the phone).
                 val notifHairline = com.portalpad.app.ui.common.adaptiveHairline(onStrong)
-                androidx.compose.material3.DropdownMenu(
+                com.portalpad.app.ui.dock.SmoothFadeDropdownPopup(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
                     modifier = Modifier
-                        .background(frost)
+                        .background(menuBrush)
                         .border(1.dp, notifHairline, RoundedCornerShape(4.dp)),
                 ) {
                     androidx.compose.material3.DropdownMenuItem(
@@ -499,7 +501,7 @@ class NotificationPanelOverlay(
                     if (item.dismissable) {
                         androidx.compose.material3.HorizontalDivider(color = notifHairline)
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Dismiss", color = Color.White) },
+                            text = { Text("Dismiss", color = onStrong) },
                             onClick = {
                                 menuOpen = false
                                 PortalPadNotificationListenerService.instance?.dismiss(item.key)
